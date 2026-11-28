@@ -5,6 +5,7 @@ add_executable(${TARGET}
     ../common/log.cpp
     ../common/media_io.cpp
     ../common/media_metadata.cpp
+    ../common/speech.cpp
     main.cpp
     dgl.cpp
     media_input.cpp

@@ -35,6 +35,7 @@ const char* const modes_str[] = {
     "upscale",
     "metadata",
     "dgl",
+    "speech",
 };
 
 static void prepend_backend_assignment(std::string& spec, const char* assignment) {

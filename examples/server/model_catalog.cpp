@@ -556,7 +556,7 @@ static json normalize_recipe(json recipe) {
 }
 
 std::set<std::string> model_categories() {
-    std::set<std::string> categories = {"loras"};
+    std::set<std::string> categories = {"loras", "speech_models"};
     for (const auto& slot : k_model_slots)
         categories.insert(slot.categories.begin(), slot.categories.end());
     return categories;

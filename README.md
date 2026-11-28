@@ -97,6 +97,8 @@ API and command-line option may change frequently.***
   - Video Upscale Models
     - [RelayVSR](./docs/models/relay_vsr.md)
     - [SeedVR2](./docs/models/seedvr2.md)
+  - Speech Models
+    - [IndicF5](./docs/models/indicf5.md) (text to speech)
   - [PhotoMaker](./docs/models/photo_maker.md) support.
   - [IP-Adapter](./docs/models/ip_adapter.md) support (SD 1.5 and SDXL, including Plus)
   - Control Net support with SD 1.5

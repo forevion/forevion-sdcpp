@@ -17,6 +17,7 @@
 #include "models/detail_detector.h"
 #include "models/diffusion_model.h"
 #include "models/latent_upscaler.h"
+#include "models/speech_model.h"
 #include "models/upscaler.h"
 
 namespace sd::dgl {
@@ -45,6 +46,8 @@ namespace sd::dgl {
                 return visit(value.as<models::PuLID>());
             case Kind::AnimateDiff:
                 return visit(value.as<models::AnimateDiff>());
+            case Kind::SpeechModel:
+                return visit(value.as<models::SpeechModel>());
             case Kind::LatentUpscaler:
                 return visit(value.as<models::LatentUpscaler>());
             case Kind::Upscaler:

@@ -12,8 +12,6 @@
 
 namespace fs = std::filesystem;
 
-namespace {
-
 bool decode_base64(const std::string& input, std::string& output) {
     static const std::string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     output.clear();
@@ -35,6 +33,8 @@ bool decode_base64(const std::string& input, std::string& output) {
     }
     return true;
 }
+
+namespace {
 
 std::string mime_for_extension(const std::string& extension) {
     if (extension == ".png")
@@ -270,6 +270,10 @@ void save_job_outputs(const ServerRuntime& runtime, const AsyncGenerationJob& jo
             LOG_INFO("job %s: saved %s", job.id.c_str(), (dir / name).u8string().c_str());
     };
 
+    if (job.kind == AsyncJobKind::Speech) {
+        save(base + ".wav", job.result_media_b64, meta);
+        return;
+    }
     if (job.kind == AsyncJobKind::VidGen) {
         json item           = meta;
         item["frame_count"] = job.result_frame_count;

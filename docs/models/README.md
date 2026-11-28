@@ -110,6 +110,10 @@ model guide.
 - [MiniMax-H3](minimax_h3.md)
 - [Wan2.1 / Wan2.2](wan.md)
 
+## Speech
+
+- [IndicF5](indicf5.md) (text to speech, 11 Indian languages)
+
 ## Image and video super-resolution
 
 - [ESRGAN and MoSR](esrgan.md)

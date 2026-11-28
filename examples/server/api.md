@@ -1090,6 +1090,27 @@ Response fields:
 | `created` | `integer` |
 | `poll_url` | `string` |
 
+#### `POST /sdcpp/v1/speech`
+
+Queues an IndicF5 text-to-speech job. The checkpoint is found under `speech_models/` in the
+model folders (`GET /sdcpp/v1/speech/models` lists them).
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `text` | string | required | Text to speak |
+| `ref_audio` | string | required | Reference voice as a base64 WAV or a `data:audio/wav;base64,...` URL |
+| `ref_text` | string | required | Exact transcript of the reference clip |
+| `model` | string | first found | Path or name of a listed speech model |
+| `steps` | int | 32 | Euler steps (1-256) |
+| `cfg` | number | 2 | Guidance strength (0-20) |
+| `speed` | number | 1 | Speaking rate (0.25-4) |
+| `seed` | int | 0 | Noise seed; negative picks one |
+| `postprocess` | bool | true | Drop silences over 1 s and normalize to -20 dBFS |
+
+The response is a queued job like `img_gen`. A completed job's `result` is
+`{"mime_type": "audio/wav", "b64_json": "..."}`, and the WAV is saved to the output folder with
+its JSON sidecar (`kind` `speech`, `prompt`, `ref_text`, `seed`, `steps`, `cfg`, `speed`).
+
 #### `GET /sdcpp/v1/jobs/{id}`
 
 Returns current job status.

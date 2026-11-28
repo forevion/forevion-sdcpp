@@ -6,6 +6,7 @@ import type { OutputEntry } from "../lib/types";
 const props = defineProps<{ output: OutputEntry; thumb?: boolean }>();
 
 const isVideo = computed(() => props.output.mime_type.startsWith("video/"));
+const isAudio = computed(() => props.output.mime_type.startsWith("audio/"));
 // Clips with sound are AVI, which browsers cannot play; the server saves a silent WebM preview
 // and a WAV of the soundtrack, which plays in step with the preview.
 const playable = computed(() => props.output.preview_url || props.output.url);
@@ -81,6 +82,10 @@ onBeforeUnmount(() => audio.value?.pause());
             @ratechange="sync()"
             @timeupdate="sync()"
         />
+        <div v-else-if="isAudio" class="speech">
+            <span class="speech-text" :title="output.prompt">♪ {{ output.prompt }}</span>
+            <audio v-if="!thumb" :key="output.url" :src="output.url" controls preload="auto" />
+        </div>
         <img v-else :src="output.url" :alt="output.prompt" loading="lazy" />
         <audio v-if="withSound" ref="audio" :key="output.audio_url" :src="output.audio_url" preload="auto" @canplay="sync(true)" />
         <button
@@ -107,6 +112,31 @@ onBeforeUnmount(() => audio.value?.pause());
     width: 100%;
     height: 100%;
     background: var(--bg-sunken);
+}
+
+.speech {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    padding: 16px;
+    text-align: center;
+}
+
+.speech-text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    font-size: 14px;
+}
+
+.media.thumb .speech-text {
+    -webkit-line-clamp: 3;
+    font-size: 12px;
+}
+
+.speech audio {
+    width: 100%;
 }
 
 .media video,

@@ -116,6 +116,11 @@ export async function useLora(card: ModelCard): Promise<string> {
 }
 
 export function useModel(card: ModelCard, variant?: Recipe) {
+    if (card.pkg?.speech) {
+        state.form.task = "t2a";
+        navigation.page = "create";
+        return;
+    }
     const chosen = variant || card.readyVariants[0];
     if (!chosen) return;
     state.form.recipeId = chosen.id;

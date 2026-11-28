@@ -10,6 +10,7 @@
 #include "dgl/models/dit.h"
 #include "dgl/models/ip_adapter.h"
 #include "dgl/models/latent_upscaler.h"
+#include "dgl/models/speech_model.h"
 #include "dgl/models/photomaker.h"
 #include "dgl/models/pulid.h"
 #include "dgl/models/text_encoder.h"
@@ -210,6 +211,10 @@ namespace sd::dgl {
 
     PreparedResource load_audio_vae(Values& args) {
         return prepare_model<models::AudioVAE>(args);
+    }
+
+    PreparedResource load_speech_model(Values& args) {
+        return prepare_model<models::SpeechModel>(args);
     }
 
     PreparedResource load_ip_adapter(Values& args) {

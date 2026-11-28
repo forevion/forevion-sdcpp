@@ -35,8 +35,9 @@ const items = computed(() => {
     const q = search.value.trim().toLowerCase();
     return state.outputs.filter((o) => {
         const video = o.mime_type.startsWith("video/");
+        const audio = o.mime_type.startsWith("audio/");
         if (filter.value === "video" && !video) return false;
-        if (filter.value === "image" && video) return false;
+        if (filter.value === "image" && (video || audio)) return false;
         return !q || (o.prompt || "").toLowerCase().includes(q);
     });
 });
@@ -179,7 +180,7 @@ function when(ms: number) {
                 </div>
                 <aside class="lb-side">
                     <div class="lb-top">
-                        <span class="chip chip--accent">{{ open.mime_type.startsWith("video/") ? "Video" : "Image" }}</span>
+                        <span class="chip chip--accent">{{ open.mime_type.startsWith("video/") ? "Video" : open.mime_type.startsWith("audio/") ? "Speech" : "Image" }}</span>
                         <span class="spacer" />
                         <button class="btn-ghost icon-btn" type="button" aria-label="Close" @click="open = null"><Icon name="close" /></button>
                     </div>

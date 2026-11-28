@@ -4,6 +4,7 @@
 #include "device_info.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <chrono>
 #include <cwctype>
 #include <iomanip>
@@ -196,6 +197,8 @@ const char* async_job_kind_name(AsyncJobKind kind) {
             return "vid_gen";
         case AsyncJobKind::Dgl:
             return "dgl";
+        case AsyncJobKind::Speech:
+            return "speech";
         default:
             return "img_gen";
     }
@@ -334,6 +337,8 @@ json make_async_job_json(const AsyncJobManager& manager, const AsyncGenerationJo
     if (job.status == AsyncJobStatus::Completed) {
         if (job.kind == AsyncJobKind::Dgl) {
             result["result"] = job.dgl_result_info;
+        } else if (job.kind == AsyncJobKind::Speech) {
+            result["result"] = {{"mime_type", job.result_media_mime_type}, {"b64_json", job.result_media_b64}};
         } else if (job.kind == AsyncJobKind::VidGen) {
             result["result"] = {
                 {"output_format", job.vid_gen.output_format},
@@ -806,6 +811,49 @@ static sd_status_t execute_dgl_job(ServerRuntime& runtime,
     }
 }
 
+static bool execute_speech_job(ServerRuntime& runtime, AsyncGenerationJob& job, std::string& media_b64, std::string& error_message) {
+    namespace fs = std::filesystem;
+    struct RemoveReference {
+        AsyncGenerationJob& job;
+        ~RemoveReference() {
+            std::error_code error;
+            if (!job.speech_input_path.empty())
+                fs::remove(fs::u8path(job.speech_input_path), error);
+        }
+    } cleanup{job};
+    try {
+        sd_dgl_result_t* raw_result = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(*runtime.sd_ctx_mutex);
+            if (job.cancel_requested.load())
+                return false;
+            auto* ctx = sd_ctx_get_dgl_ctx(runtime.sd_ctx);
+            DglJobProgressGuard progress(ctx, job);
+            JobCancellationMonitor cancellation(job, [ctx]() {
+                sd_dgl_ctx_cancel(ctx);
+            });
+            update_job_progress(job, "executing", "speech");
+            if (sd_dgl_run(ctx, job.dgl_source.c_str(), nullptr, 0, &raw_result) != SD_STATUS_OK) {
+                error_message = sd_dgl_error();
+                return false;
+            }
+        }
+        std::unique_ptr<sd_dgl_result_t, decltype(&sd_dgl_result_free)> result(raw_result, sd_dgl_result_free);
+        const auto* samples = sd_dgl_result_tensor(result.get(), "samples");
+        if (!samples || sd_tensor_type(samples) != SD_TENSOR_F32 || sd_tensor_rank(samples) != 2 || sd_tensor_dim(samples, 0) != 1 ||
+            sd_tensor_dim(samples, 1) <= 0) {
+            error_message = "speech synthesis returned no audio";
+            return false;
+        }
+        const auto wav = encode_wav_to_vector(static_cast<const float*>(sd_tensor_data(samples)), uint64_t(sd_tensor_dim(samples, 1)), 1, 24000);
+        media_b64      = base64_encode(wav);
+        return !wav.empty();
+    } catch (const std::exception& error) {
+        error_message = error.what();
+        return false;
+    }
+}
+
 void AsyncJobManager::record_context_job_completion(const SDSvrParams& params) {
     const auto now = std::chrono::steady_clock::now();
     if (params.weight_staging_ttl >= 0)
@@ -907,6 +955,10 @@ void async_job_worker(ServerRuntime& runtime) {
             if (status == SD_STATUS_OUT_OF_MEMORY) {
                 error_code = "out_of_memory";
             }
+        } else if (job->kind == AsyncJobKind::Speech) {
+            ok = execute_speech_job(runtime, *job, output_media_b64, error_message);
+            if (ok)
+                output_media_mime_type = "audio/wav";
         } else {
             error_message = "unsupported job kind";
         }

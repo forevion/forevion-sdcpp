@@ -8,6 +8,7 @@ class Server;
 
 struct AsyncGenerationJob;
 
+bool decode_base64(const std::string& input, std::string& output);
 json make_job_summary(const AsyncGenerationJob& job, const json& body);
 // Writes a completed image or video job to --output-dir with a JSON sidecar per file.
 // Keeps the uploaded images, audio and control frames of a request in --input-dir and returns

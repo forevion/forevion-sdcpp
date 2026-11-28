@@ -69,12 +69,14 @@ add_executable(${TARGET}
     ../common/log.cpp
     ../common/media_io.cpp
     ../common/media_metadata.cpp
+    ../common/speech.cpp
     main.cpp
     server_access.cpp
     runtime.cpp
     model_catalog.cpp
     routes_models.cpp
     async_jobs.cpp
+    routes_speech.cpp
     routes_index.cpp
     routes_openai.cpp
     routes_sdapi.cpp

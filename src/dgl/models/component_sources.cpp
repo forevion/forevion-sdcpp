@@ -216,6 +216,12 @@ namespace sd::dgl::models {
                     family = VERSION_WAN2;
                 }
                 break;
+            case ModelComponent::SpeechModel:
+                if (!has_prefix("ema_model._orig_mod.transformer.") || !has_prefix("vocoder._orig_mod."))
+                    throw std::runtime_error("speech model weights must hold the IndicF5 ema_model and vocoder tensors");
+                if (family == VERSION_COUNT)
+                    family = VERSION_INDICF5;
+                break;
             case ModelComponent::AudioEncoder:
                 if (!has_prefix("wav2vec2.")) {
                     prefix = "wav2vec2.";

@@ -165,6 +165,7 @@ int main(int argc, const char** argv) {
     register_sdapi_endpoints(svr, runtime);
     register_sdcpp_api_endpoints(svr, runtime);
     register_dgl_endpoints(svr, runtime);
+    register_speech_endpoints(svr, runtime);
     register_model_endpoints(svr, runtime);
     register_library_endpoints(svr, runtime);
     register_download_endpoints(svr, runtime);

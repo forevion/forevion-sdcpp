@@ -267,8 +267,8 @@ folders (see [Model directories](#model-directories)) work the same way after a 
    video, image to video, speech to video (lip sync), character to video (keep a person or
    object from a picture, for example with Wan 2.1 VACE), video to video, upscale video
    (Kandinsky 6.0 VSR), text to image,
-   image to image, image edit, and text to audio, which no stable-diffusion.cpp model can
-   do yet.
+   image to image, image edit, and text to speech (IndicF5; offered whatever model is
+   selected once its files are in `models/speech_models/`).
 3. Add the inputs the task needs under **Inputs**: a start image (optional for some
    models, required for image to video), an end frame, reference images, an audio clip
    (any format the browser can decode, sent as WAV, up to 30 s) or a control video
@@ -289,6 +289,16 @@ No prompt is needed. In the **Gallery**, the **Upscale** button on a video opens
 task directly. At 2x the clip must be at least 256 pixels on its short side (128 at 4x).
 On a CPU a 448x256, 17-frame clip takes a few minutes; see the
 [model guide](../../docs/models/kandinsky6_vsr.md) for memory and speed.
+
+#### Text to speech
+
+With IndicF5 in `models/speech_models/<folder>/` (`model.safetensors` and `vocab.txt`), Create
+offers **Text → speech**. Add a reference voice clip (3–12 s of one speaker; longer clips are
+cut at 15 s), type its exact transcript and the text to speak, and set **Speed** if needed.
+Steps, CFG and seed are under **Advanced**. The result is a 24 kHz WAV that plays in Create and
+the **Gallery**. Clone only voices you have permission to use. The IndicF5 repository is gated,
+so the **Models** page links to it instead of downloading; see the
+[model guide](../../docs/models/indicf5.md).
 
 The inputs of each job are kept in the inputs folder (one file per distinct image or
 clip), and **Reuse** puts them back into the form together with the prompt and settings.

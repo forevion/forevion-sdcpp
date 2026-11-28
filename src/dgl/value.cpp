@@ -38,6 +38,7 @@ namespace sd::dgl {
             case Kind::PuLID:
             case Kind::AnimateDiff:
             case Kind::LatentUpscaler:
+            case Kind::SpeechModel:
             case Kind::Upscaler:
             case Kind::Detector:
                 return true;
@@ -119,7 +120,7 @@ namespace sd::dgl {
     std::string type_name(Type type) {
         if (type.kind == Kind::Bytes)
             return "bytes";
-        static const char* names[] = {"any", "bool", "int", "number", "string", "upscaler", "detector", "list", "tensor", "dict", "denoiser", "text_encoder", "vae", "predictor", "control_net", "control_bindings", "ip_adapter_bindings", "vision_encoder", "audio_encoder", "audio_vae", "ip_adapter", "photomaker", "pulid", "pulid_bindings", "animatediff", "latent_upscaler", "rng"};
+        static const char* names[] = {"any", "bool", "int", "number", "string", "upscaler", "detector", "list", "tensor", "dict", "denoiser", "text_encoder", "vae", "predictor", "control_net", "control_bindings", "ip_adapter_bindings", "vision_encoder", "audio_encoder", "audio_vae", "ip_adapter", "photomaker", "pulid", "pulid_bindings", "animatediff", "latent_upscaler", "speech_model", "rng"};
         if (type.kind == Kind::List)
             return "list<" + type_name({type.element}) + ">";
         if (type.kind == Kind::IntVector)
