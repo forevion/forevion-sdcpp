@@ -8,6 +8,9 @@
 
 namespace sd::dgl::ops {
     namespace {
+        constexpr double PI = 3.14159265358979323846;  // M_PI is not defined by MSVC
+    }
+    namespace {
         constexpr int64_t SNAP = 16;  // K-VAE spatial factor
 
         // Python's round(): halves go to the even neighbour.
@@ -38,7 +41,7 @@ namespace sd::dgl::ops {
             std::vector<float> window(static_cast<size_t>(n));
             const double length = double(n + 2);
             for (int64_t i = 0; i < n; ++i)
-                window[static_cast<size_t>(i)] = float(0.5 - 0.5 * std::cos(2.0 * M_PI * double(i + 1) / length));
+                window[static_cast<size_t>(i)] = float(0.5 - 0.5 * std::cos(2.0 * PI * double(i + 1) / length));
             return window;
         }
     }
