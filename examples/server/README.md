@@ -267,8 +267,8 @@ folders (see [Model directories](#model-directories)) work the same way after a 
    video, image to video, speech to video (lip sync), character to video (keep a person or
    object from a picture, for example with Wan 2.1 VACE), video to video, upscale video
    (Kandinsky 6.0 VSR), text to image,
-   image to image, image edit, and text to speech (IndicF5; offered whatever model is
-   selected once its files are in `models/speech_models/`).
+   image to image, image edit, and text to speech (IndicF5 or Indic Parler-TTS; offered
+   whatever model is selected once its files are in `models/speech_models/`).
 3. Add the inputs the task needs under **Inputs**: a start image (optional for some
    models, required for image to video), an end frame, reference images, an audio clip
    (any format the browser can decode, sent as WAV, up to 30 s) or a control video
@@ -302,6 +302,13 @@ Steps, CFG and seed are under **Advanced**. The result is a 24 kHz WAV that play
 the **Gallery**. Clone only voices you have permission to use. The IndicF5 repository is gated,
 so the **Models** page links to it instead of downloading; see the
 [model guide](../../docs/models/indicf5.md).
+
+With Indic Parler-TTS in `models/speech_models/<folder>/` (`model.safetensors` and
+`tokenizer.json`), pick it under **Speech model** (shown when more than one is installed).
+A **Voice description** box replaces the voice picker: describe the speaker in English, for
+example "An elderly man speaks slowly in a deep voice. The recording is very clear and
+close-sounding." The result is a 44.1 kHz WAV. Its repository is gated too; see the
+[model guide](../../docs/models/indic_parler_tts.md).
 
 The inputs of each job are kept in the inputs folder (one file per distinct image or
 clip), and **Reuse** puts them back into the form together with the prompt and settings.

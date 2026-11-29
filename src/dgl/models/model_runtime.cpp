@@ -25,6 +25,7 @@
 #include "model/upscaler/kandinsky6_latent_upscaler.hpp"
 #include "model/upscaler/ltx_latent_upscaler.hpp"
 #include "model/vae/audio_vae.hpp"
+#include "model/tts/indic_parler.hpp"
 #include "model/tts/indicf5.hpp"
 #include "model/vae/vae.hpp"
 #include "model_definition.h"
@@ -518,5 +519,6 @@ namespace sd::dgl::models {
     template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<Wav2Vec2::Wav2Vec2ModelRunner>&, size_t*);
     template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<AudioVAERunner>&, size_t*);
     template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<IndicF5::IndicF5Runner>&, size_t*);
+    template bool ModelRuntime::register_runner_params(ModelComponent, const std::shared_ptr<IndicParler::IndicParlerRunner>&, size_t*);
 
 }  // namespace sd::dgl::models

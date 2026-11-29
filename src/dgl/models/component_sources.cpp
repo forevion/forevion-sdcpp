@@ -217,8 +217,13 @@ namespace sd::dgl::models {
                 }
                 break;
             case ModelComponent::SpeechModel:
+                if (has_prefix("embed_prompts.") && has_prefix("decoder.model.decoder.") && has_prefix("audio_encoder.decoder.")) {
+                    if (family == VERSION_COUNT)
+                        family = VERSION_INDIC_PARLER;
+                    break;
+                }
                 if (!has_prefix("ema_model._orig_mod.transformer.") || !has_prefix("vocoder._orig_mod."))
-                    throw std::runtime_error("speech model weights must hold the IndicF5 ema_model and vocoder tensors");
+                    throw std::runtime_error("speech model weights must hold the IndicF5 (ema_model, vocoder) or Indic Parler-TTS (text_encoder, decoder, audio_encoder) tensors");
                 if (family == VERSION_COUNT)
                     family = VERSION_INDICF5;
                 break;

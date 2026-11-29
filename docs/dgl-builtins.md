@@ -131,11 +131,17 @@ Optional parameters are marked with `?`. Default values follow `=`. See [DGL syn
 | `tensor::zeros` | `shape: i64 tensor or list<int>`, `dtype?: string = "f32"` | `tensor` |
 | `tensor::zeros_like` | `like: tensor` | `tensor` |
 | `tiling` | `enabled?: bool = true`, `temporal_tiling?: bool = false`, `tile_size_w?: int = 0`, `tile_size_h?: int = 0`, `target_overlap?: number = 0.5`, `rel_size_w?: number = 0`, `rel_size_h?: number = 0`, `extra_args?: string = ""` | `dict`<br>`enabled: bool`<br>`extra_args: string`<br>`rel_size_h: number`<br>`rel_size_w: number`<br>`target_overlap: number`<br>`temporal_tiling: bool`<br>`tile_size_h: int`<br>`tile_size_w: int` |
+| `tts::codes` | `model: speech_model`, `description: string`, `text: string`, `seed?: int = 0`, `temperature?: number = 1.0`, `top_k?: int = 50`, `greedy?: bool = false`, `max_steps?: int = 2610`, `vocab?: string = ""` | `tensor` |
+| `tts::dac_decode` | `model: speech_model`, `codes: tensor`, `vocab?: string = ""` | `dict`<br>`sample_rate: int`<br>`samples: tensor` |
+| `tts::dac_latent` | `model: speech_model`, `codes: tensor`, `vocab?: string = ""` | `tensor` |
+| `tts::describe` | `model: speech_model`, `description: string`, `vocab?: string = ""` | `tensor` |
 | `tts::generate` | `model: speech_model`, `text: string`, `ref_mel: tensor`, `ref_samples: int`, `frames: int`, `steps?: int = 32`, `cfg?: number = 2.0`, `sway?: number = -1.0`, `seed?: int = 0`, `noise?: tensor`, `vocab?: string = ""` | `tensor` |
 | `tts::load` (resource) | `path: string`, `family?: string = "auto"`, `wtype?: string = "auto"`, `conv_scale?: number = 0`, `linear_scale?: number = 0`, `attn_scale?: number = 0`, `backend?: string = ""`, `params_backend?: string = ""`, `split_mode?: string = ""`, `model_args?: string = ""`, `tensor_type_rules?: string = ""`, `flash_attn_mode?: string = "auto"`, `conv_direct_mode?: string = "auto"`, `sage_attn?: bool = false` | `speech_model` |
 | `tts::mel` | `model: speech_model`, `audio: dict`, `vocab?: string = ""` | `tensor` |
+| `tts::parler_logits` | `model: speech_model`, `description: string`, `text: string`, `codes?: tensor`, `vocab?: string = ""` | `tensor` |
 | `tts::predict` | `model: speech_model`, `x: tensor`, `cond: tensor`, `text: string`, `t: number`, `vocab?: string = ""` | `tensor` |
-| `tts::speak` | `model: speech_model`, `text: string`, `ref_audio: dict`, `ref_text: string`, `steps?: int = 32`, `cfg?: number = 2.0`, `sway?: number = -1.0`, `speed?: number = 1.0`, `seed?: int = 0`, `postprocess?: bool = true`, `vocab?: string = ""` | `dict`<br>`sample_rate: int`<br>`samples: tensor` |
+| `tts::prompt_embed` | `model: speech_model`, `text: string`, `vocab?: string = ""` | `tensor` |
+| `tts::speak` | `model: speech_model`, `text: string`, `ref_audio?: dict`, `ref_text?: string = ""`, `description?: string = ""`, `steps?: int = 32`, `cfg?: number = 2.0`, `sway?: number = -1.0`, `speed?: number = 1.0`, `seed?: int = 0`, `temperature?: number = 1.0`, `top_k?: int = 50`, `greedy?: bool = false`, `max_steps?: int = 2610`, `postprocess?: bool = true`, `vocab?: string = ""` | `dict`<br>`sample_rate: int`<br>`samples: tensor` |
 | `tts::text_embed` | `model: speech_model`, `text: string`, `frames: int`, `drop?: bool = false`, `vocab?: string = ""` | `tensor` |
 | `tts::vocode` | `model: speech_model`, `mel: tensor`, `vocab?: string = ""` | `dict`<br>`sample_rate: int`<br>`samples: tensor` |
 | `tts::vocos_features` | `model: speech_model`, `mel: tensor`, `vocab?: string = ""` | `tensor` |
@@ -228,3 +234,4 @@ Pass the ID as the component loader's `family` argument. The default is `"auto"`
 | `kandinsky6_vsr` | Kandinsky 6 VSR |
 | `kandinsky6_vsr_5s` | Kandinsky 6 VSR (5s) |
 | `indicf5` | IndicF5 |
+| `indic_parler_tts` | Indic Parler-TTS |

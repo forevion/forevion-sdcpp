@@ -1,0 +1,20 @@
+# version: 0.0.0
+fn main() {
+    model = tts::load("../models/speech_models/indic-parler-tts/model.safetensors")
+    text = "வணக்கம்! இன்று வானிலை மிகவும் அழகாக இருக்கிறது, நாம் கடற்கரைக்குச் செல்லலாம்."
+    old_man = tts::speak(
+        model,
+        text,
+        description = "An elderly man speaks slowly in a deep voice. The recording is very clear and close-sounding.",
+        seed = 7
+    )
+    audio::save("output/parler-tamil-old-man.wav", old_man, format = "pcm16")
+    child = tts::speak(
+        model,
+        text,
+        description = "A young girl speaks cheerfully with a high-pitched voice at a fast pace. The recording is very clear and close-sounding.",
+        seed = 2
+    )
+    audio::save("output/parler-tamil-child.wav", child, format = "pcm16")
+    return child
+}

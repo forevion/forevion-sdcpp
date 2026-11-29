@@ -1691,6 +1691,10 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
     if (version == VERSION_ESRGAN) {
         return convert_esrgan_tensor_name(std::move(name));
     }
+    // Hugging Face Parler-TTS names (text_encoder., decoder.) would otherwise match SD prefixes.
+    if (version == VERSION_INDIC_PARLER) {
+        return name;
+    }
 
     if (starts_with(name, "ip_adapter.") || starts_with(name, "image_proj.")) {
         return convert_ip_adapter_name(std::move(name), version);

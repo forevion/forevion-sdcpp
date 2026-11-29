@@ -21,12 +21,12 @@ export const TASKS: TaskDef[] = [
     { id: "t2i", label: "Text → image", hint: "Describe a picture.", output: "image" },
     { id: "i2i", label: "Image → image", hint: "Redraw a picture; strength sets how much changes.", output: "image" },
     { id: "edit", label: "Edit image", hint: "Change pictures with an instruction, using them as references.", output: "image" },
-    { id: "t2a", label: "Text → speech", hint: "Read text aloud in the voice of a short reference clip (IndicF5: 11 Indian languages, Tamil included).", output: "audio" },
+    { id: "t2a", label: "Text → speech", hint: "Read text aloud in the voice of a short reference clip (IndicF5) or a voice described in words (Indic Parler-TTS); Tamil and other Indian languages.", output: "audio" },
 ];
 
 // Shown when no model can do a task at all.
 export const TASK_NOT_IN_SDCPP: Partial<Record<TaskId, string>> = {
-    t2a: "Text → speech needs IndicF5. Get it on Models (accept its terms on Hugging Face first), or put model.safetensors and vocab.txt in models/speech_models/indicf5/.",
+    t2a: "Text → speech needs IndicF5 or Indic Parler-TTS. Get one on Models (accept its terms on Hugging Face first), or put the model.safetensors with vocab.txt (IndicF5) or tokenizer.json (Parler) in models/speech_models/<folder>/.",
 };
 
 export function isVideoRecipe(recipe: Recipe | undefined) {

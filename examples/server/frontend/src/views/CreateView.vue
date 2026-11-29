@@ -41,6 +41,7 @@ import {
     remainingSeconds,
     resetFileChoices,
     selectedVoice,
+    describedSpeech,
     reuse,
     selectedFiles,
     stageLabels,
@@ -412,7 +413,24 @@ function resetAdvanced() {
                             <span>{{ currentTask?.id === "edit" ? "Images to edit" : "Reference images" }} <em class="faint">{{ currentTask?.id === "edit" ? "describe the change in the prompt" : "refer to them as Picture 1, Picture 2 … in the prompt" }}</em></span>
                             <ImageInput :images="state.inputs.refImages" multiple :max="4" @add="state.inputs.refImages.push($event)" @remove="state.inputs.refImages.splice($event, 1)" />
                         </div>
-                        <div v-if="inputSupport.speech" class="field">
+                        <label v-if="inputSupport.speech && state.speechModels.length > 1" class="field">
+                            <span>Speech model</span>
+                            <select v-model="form.speechModel" class="input">
+                                <option value="">{{ state.speechModels[0].name }} (default)</option>
+                                <option v-for="m in state.speechModels.slice(1)" :key="m.path" :value="m.path">{{ m.name }}</option>
+                            </select>
+                        </label>
+                        <label v-if="inputSupport.speech && describedSpeech" class="field">
+                            <span>Voice description <em class="req">required</em></span>
+                            <textarea
+                                v-model="form.speechDescription"
+                                class="input"
+                                rows="3"
+                                placeholder="An elderly man speaks slowly in a deep voice. The recording is very clear and close-sounding."
+                            />
+                            <small class="faint">Describe who speaks and how: gender and age, pitch, pace, expressiveness, and recording quality (“very clear”, “close-sounding”). Written in English, whatever the language of the text.</small>
+                        </label>
+                        <div v-if="inputSupport.speech && !describedSpeech" class="field">
                             <span>Voice</span>
                             <select v-model="form.speechVoice" class="input" aria-label="Voice">
                                 <option v-for="v in state.speechVoices" :key="v.id" :value="v.id">{{ v.name }}</option>
@@ -430,7 +448,7 @@ function resetAdvanced() {
                                 The clip is {{ plan.seconds.toFixed(1) }} s; set Length to {{ state.inputs.audio.seconds.toFixed(1) }} s to cover all of the speech.
                             </small>
                         </div>
-                        <template v-if="inputSupport.speech">
+                        <template v-if="inputSupport.speech && !describedSpeech">
                             <small v-if="!selectedVoice" class="faint">A clean 3–12 s clip of one speaker; longer clips are cut at 15 s. Clone only voices you have permission to use (IndicF5 terms of use).</small>
                             <label v-if="!selectedVoice" class="field">
                                 <span>Transcript of the reference <em class="req">required</em></span>
@@ -440,13 +458,6 @@ function resetAdvanced() {
                                 <span>Speed <b class="value">{{ form.speechSpeed.toFixed(2) }}×</b></span>
                                 <input v-model.number="form.speechSpeed" class="range" type="range" min="0.5" max="2" step="0.05" />
                             </div>
-                            <label v-if="state.speechModels.length > 1" class="field">
-                                <span>Speech model</span>
-                                <select v-model="form.speechModel" class="input">
-                                    <option value="">{{ state.speechModels[0].name }} (default)</option>
-                                    <option v-for="m in state.speechModels.slice(1)" :key="m.path" :value="m.path">{{ m.name }}</option>
-                                </select>
-                            </label>
                         </template>
                         <div v-if="inputSupport.control" class="field">
                             <span>Control video <em class="req">required</em></span>
@@ -564,7 +575,12 @@ function resetAdvanced() {
                 </details>
 
                 <div class="go">
-                    <div v-if="speaking" class="summary">
+                    <div v-if="speaking && describedSpeech" class="summary">
+                        <span>44.1 kHz speech</span>
+                        <span>voice from the description</span>
+                        <span class="accent">about 20 s on a 16-core CPU per 3 s of speech</span>
+                    </div>
+                    <div v-else-if="speaking" class="summary">
                         <span>24 kHz speech</span>
                         <span>{{ form.steps ?? 32 }} steps</span>
                         <span class="accent">about 50 s on a 16-core CPU per 6 s of speech</span>
