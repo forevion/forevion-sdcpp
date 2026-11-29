@@ -27,6 +27,7 @@ namespace IndicF5 {
     constexpr int HOP         = 256;
     constexpr int N_MELS      = 100;
     constexpr int N_FREQS     = N_FFT / 2 + 1;
+    constexpr double PI       = 3.14159265358979323846;  // M_PI is not defined by MSVC
 
     constexpr const char* DIT_PREFIX   = "ema_model._orig_mod.transformer";
     constexpr const char* VOCOS_PREFIX = "vocoder._orig_mod";
@@ -271,7 +272,7 @@ namespace IndicF5 {
                 std::swap(a[i], a[j]);
         }
         for (size_t len = 2; len <= n; len <<= 1) {
-            const double angle = 2.0 * M_PI / double(len) * (inverse ? 1.0 : -1.0);
+            const double angle = 2.0 * PI / double(len) * (inverse ? 1.0 : -1.0);
             const std::complex<double> wl(std::cos(angle), std::sin(angle));
             for (size_t i = 0; i < n; i += len) {
                 std::complex<double> w(1.0);
@@ -287,7 +288,7 @@ namespace IndicF5 {
     inline std::vector<double> hann_window() {
         std::vector<double> w(N_FFT);
         for (int i = 0; i < N_FFT; ++i)
-            w[size_t(i)] = 0.5 - 0.5 * std::cos(2.0 * M_PI * double(i) / double(N_FFT));
+            w[size_t(i)] = 0.5 - 0.5 * std::cos(2.0 * PI * double(i) / double(N_FFT));
         return w;
     }
 
@@ -569,7 +570,7 @@ namespace IndicF5 {
         std::vector<float> t(size_t(steps) + 1);
         for (int i = 0; i <= steps; ++i) {
             const float v  = float(i) / float(steps);
-            t[size_t(i)]   = v + sway * (std::cos(float(M_PI) / 2.f * v) - 1.f + v);
+            t[size_t(i)]   = v + sway * (std::cos(float(PI) / 2.f * v) - 1.f + v);
         }
         return t;
     }
