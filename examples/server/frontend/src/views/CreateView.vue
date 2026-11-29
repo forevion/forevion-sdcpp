@@ -40,6 +40,7 @@ import {
     recipeIsVideo,
     remainingSeconds,
     resetFileChoices,
+    selectedVoice,
     reuse,
     selectedFiles,
     stageLabels,
@@ -92,9 +93,10 @@ const startImages = computed(() => (state.inputs.startImage ? [{ name: state.inp
 const endImages = computed(() => (state.inputs.endImage ? [{ name: state.inputs.endName, data: state.inputs.endImage }] : []));
 const hasInputs = computed(() => {
     const s = inputSupport.value;
-    return s.startFrame || s.endFrame || s.refImages || s.audio || s.control || s.upscale || s.strength;
+    return s.startFrame || s.endFrame || s.refImages || s.audio || s.speech || s.control || s.upscale || s.strength;
 });
 const upscaling = computed(() => currentTask.value?.id === "upscale");
+const speaking = computed(() => currentTask.value?.id === "t2a");
 const upscaleFactors = [2, 2.25, 4];
 const upscaleFrameLimit = computed(() => currentRecipe.value?.video_constraints?.max_frames ?? 121);
 
@@ -356,7 +358,7 @@ function resetAdvanced() {
                     <small v-else class="faint">{{ currentTask?.hint }}<template v-if="inputSupport.sound"> This model also makes sound.</template></small>
                 </div>
 
-                <details class="files-box" :open="filesOpen || missingFiles.length > 0" @toggle="onFilesToggle">
+                <details v-if="!speaking" class="files-box" :open="filesOpen || missingFiles.length > 0" @toggle="onFilesToggle">
                     <summary>
                         Model files
                         <span v-if="missingFiles.length" class="chip chip--danger">{{ missingFiles.length }} missing</span>
@@ -385,12 +387,12 @@ function resetAdvanced() {
                 </details>
 
                 <label v-if="!upscaling" class="field">
-                    <span>Prompt</span>
+                    <span>{{ speaking ? "Text to speak" : "Prompt" }}</span>
                     <textarea
                         v-model="form.prompt"
                         class="input"
                         rows="5"
-                        placeholder="A red fox trotting through fresh snow at sunrise, soft golden light, cinematic"
+                        :placeholder="speaking ? 'வணக்கம்! இன்று வானிலை மிகவும் அழகாக இருக்கிறது.' : 'A red fox trotting through fresh snow at sunrise, soft golden light, cinematic'"
                     />
                 </label>
 
@@ -410,13 +412,42 @@ function resetAdvanced() {
                             <span>{{ currentTask?.id === "edit" ? "Images to edit" : "Reference images" }} <em class="faint">{{ currentTask?.id === "edit" ? "describe the change in the prompt" : "refer to them as Picture 1, Picture 2 … in the prompt" }}</em></span>
                             <ImageInput :images="state.inputs.refImages" multiple :max="4" @add="state.inputs.refImages.push($event)" @remove="state.inputs.refImages.splice($event, 1)" />
                         </div>
+                        <div v-if="inputSupport.speech" class="field">
+                            <span>Voice</span>
+                            <select v-model="form.speechVoice" class="input" aria-label="Voice">
+                                <option v-for="v in state.speechVoices" :key="v.id" :value="v.id">{{ v.name }}</option>
+                                <option value="">My own clip…</option>
+                            </select>
+                            <template v-if="selectedVoice">
+                                <audio :key="selectedVoice.url" :src="selectedVoice.url" controls preload="none" class="voice-preview" />
+                                <small class="faint">“{{ selectedVoice.transcript }}”<template v-if="selectedVoice.source"> · {{ selectedVoice.source }}, {{ selectedVoice.license }}</template></small>
+                            </template>
+                        </div>
                         <div v-if="inputSupport.audio" class="field">
-                            <span>{{ currentTask?.id === "s2v" ? "Speech" : "Reference audio" }} <em :class="currentTask?.id === 's2v' ? 'req' : 'faint'">{{ currentTask?.id === "s2v" ? "required" : "optional" }}</em></span>
+                            <span>{{ currentTask?.id === "s2v" ? "Speech" : speaking ? "Reference voice" : "Reference audio" }} <em :class="currentTask?.id === 's2v' || speaking ? 'req' : 'faint'">{{ currentTask?.id === "s2v" || speaking ? "required" : "optional" }}</em></span>
                             <AudioInput :audio="state.inputs.audio" @set="state.inputs.audio = $event" />
                             <small v-if="currentTask?.id === 's2v' && state.inputs.audio && plan.seconds < state.inputs.audio.seconds" class="faint">
                                 The clip is {{ plan.seconds.toFixed(1) }} s; set Length to {{ state.inputs.audio.seconds.toFixed(1) }} s to cover all of the speech.
                             </small>
                         </div>
+                        <template v-if="inputSupport.speech">
+                            <small v-if="!selectedVoice" class="faint">A clean 3–12 s clip of one speaker; longer clips are cut at 15 s. Clone only voices you have permission to use (IndicF5 terms of use).</small>
+                            <label v-if="!selectedVoice" class="field">
+                                <span>Transcript of the reference <em class="req">required</em></span>
+                                <textarea v-model="form.speechRefText" class="input" rows="2" placeholder="The exact words spoken in the clip" />
+                            </label>
+                            <div class="field">
+                                <span>Speed <b class="value">{{ form.speechSpeed.toFixed(2) }}×</b></span>
+                                <input v-model.number="form.speechSpeed" class="range" type="range" min="0.5" max="2" step="0.05" />
+                            </div>
+                            <label v-if="state.speechModels.length > 1" class="field">
+                                <span>Speech model</span>
+                                <select v-model="form.speechModel" class="input">
+                                    <option value="">{{ state.speechModels[0].name }} (default)</option>
+                                    <option v-for="m in state.speechModels.slice(1)" :key="m.path" :value="m.path">{{ m.name }}</option>
+                                </select>
+                            </label>
+                        </template>
                         <div v-if="inputSupport.control" class="field">
                             <span>Control video <em class="req">required</em></span>
                             <VideoFramesInput :video="state.inputs.control" :frames="plan.renderFrames" :fps="plan.fps" :width="plan.width" :height="plan.height" @set="state.inputs.control = $event" />
@@ -442,7 +473,7 @@ function resetAdvanced() {
                     </div>
                 </section>
 
-                <div v-if="!upscaling" class="row2">
+                <div v-if="!upscaling && !speaking" class="row2">
                     <div class="field">
                         <span>Shape</span>
                         <div class="segmented" role="group" aria-label="Aspect ratio">
@@ -458,12 +489,12 @@ function resetAdvanced() {
                     </div>
                 </div>
 
-                <div v-if="plan.video && !upscaling" class="field">
+                <div v-if="plan.video && !upscaling && !speaking" class="field">
                     <span>Length <b class="value">{{ plan.seconds.toFixed(1) }} s · {{ plan.frames }} frames</b></span>
                     <input v-model.number="form.seconds" class="range" type="range" min="0.5" :max="maxSeconds" step="0.5" />
                 </div>
 
-                <details v-if="loraSupport.enabled" class="advanced loras">
+                <details v-if="loraSupport.enabled && !speaking" class="advanced loras">
                     <summary>
                         LoRAs
                         <span v-if="currentLoras.length" class="chip chip--accent">{{ currentLoras.length }}</span>
@@ -500,22 +531,22 @@ function resetAdvanced() {
                 <details class="advanced">
                     <summary>Advanced <Icon name="chevron" :size="14" /></summary>
                     <div class="advanced-body">
-                        <label class="field">
+                        <label v-if="!speaking" class="field">
                             <span>Avoid (negative prompt)</span>
                             <input v-model="form.negativePrompt" class="input" placeholder="blurry, low quality" />
                         </label>
                         <div class="row3">
                             <label class="field">
                                 <span>Steps</span>
-                                <input v-model.number="form.steps" class="input" type="number" min="1" max="100" :placeholder="String(currentRecipe?.defaults?.steps ?? '')" />
+                                <input v-model.number="form.steps" class="input" type="number" min="1" max="100" :placeholder="speaking ? '32' : String(currentRecipe?.defaults?.steps ?? '')" />
                             </label>
                             <label class="field">
                                 <span>CFG</span>
-                                <input v-model.number="form.cfg" class="input" type="number" min="0" max="30" step="0.5" :placeholder="String(currentRecipe?.defaults?.cfg_scale ?? '')" />
+                                <input v-model.number="form.cfg" class="input" type="number" min="0" max="30" step="0.5" :placeholder="speaking ? '2' : String(currentRecipe?.defaults?.cfg_scale ?? '')" />
                             </label>
                             <label class="field">
                                 <span>FPS</span>
-                                <input v-model.number="form.fps" class="input" type="number" min="1" max="60" :placeholder="String(currentRecipe?.defaults?.fps ?? 24)" :disabled="!plan.video" />
+                                <input v-model.number="form.fps" class="input" type="number" min="1" max="60" :placeholder="String(currentRecipe?.defaults?.fps ?? 24)" :disabled="!plan.video || speaking" />
                             </label>
                         </div>
                         <div class="field">
@@ -533,7 +564,12 @@ function resetAdvanced() {
                 </details>
 
                 <div class="go">
-                    <div class="summary">
+                    <div v-if="speaking" class="summary">
+                        <span>24 kHz speech</span>
+                        <span>{{ form.steps ?? 32 }} steps</span>
+                        <span class="accent">about 50 s on a 16-core CPU per 6 s of speech</span>
+                    </div>
+                    <div v-else class="summary">
                         <span>{{ plan.width }}×{{ plan.height }}</span>
                         <span v-if="plan.video">{{ plan.frames }} frames @ {{ plan.fps }} fps</span>
                         <span v-else>still image</span>

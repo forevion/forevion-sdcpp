@@ -80,7 +80,7 @@ export interface JobProgress {
 }
 
 export interface JobSummary {
-    kind: "img_gen" | "vid_gen";
+    kind: "img_gen" | "vid_gen" | "speech";
     prompt: string;
     negative_prompt?: string;
     width: number | null;
@@ -92,6 +92,11 @@ export interface JobSummary {
     recipe?: string;
     models?: Record<string, string>;
     lora?: LoraEntry[];
+    // Speech jobs: the reference transcript, speaking rate and guidance.
+    ref_text?: string;
+    voice?: string;
+    speed?: number;
+    cfg?: number;
     // Where the job ran, for example "GPU · NVIDIA L4" or "CPU".
     device?: string;
 }
@@ -113,6 +118,28 @@ export interface Job {
 
 export interface JobSummaryEntry extends Job {
     summary: JobSummary | null;
+}
+
+// A reference voice for Text → speech: built in, or a WAV with a .txt transcript in
+// <models>/speech_models/voices/.
+export interface SpeechVoice {
+    id: string;
+    name: string;
+    transcript: string;
+    url: string;
+    builtin: boolean;
+    file: string;
+    language?: string;
+    gender?: string;
+    license?: string;
+    source?: string;
+}
+
+// An IndicF5 checkpoint found under <models>/speech_models/.
+export interface SpeechModel {
+    path: string;
+    name: string;
+    root: string;
 }
 
 export interface OutputEntry extends JobSummary {
@@ -169,6 +196,10 @@ export interface DownloadPackage {
     media?: string[];
     // LoRA download entries: which models they fit and which file goes on which expert.
     lora?: { for: string; models?: string[]; strength?: number; both?: string; high?: string; low?: string };
+    // Text-to-speech checkpoints are used by Create's Text → speech task, not as a recipe.
+    speech?: boolean;
+    // Gated repositories: the page where the user accepts the terms; the Studio cannot sign in to download.
+    gated?: string;
     source: string;
     overrides?: "builtin" | "online";
     installed: boolean;

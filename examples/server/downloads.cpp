@@ -193,6 +193,8 @@ bool supported_model_extension(const std::string& name, const std::string& categ
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
     if (category == "tokenizers")
         return ext == ".json";
+    if (category == "speech_models" && ext == ".txt")
+        return true;
     return ext == ".gguf" || ext == ".safetensors" || ext == ".sft" || ext == ".ckpt" || ext == ".pt" || ext == ".pth" ||
            ext == ".bin";
 }

@@ -121,6 +121,9 @@ onMounted(loadDownloads);
                         <button v-if="card.state === 'downloading'" class="btn-secondary" type="button" :disabled="busy[`stop:${card.pkg!.id}`]" @click="stopDownload(card.pkg!)">
                             <span v-if="busy[`stop:${card.pkg!.id}`]" class="spin" /><Icon v-else name="stop" :size="16" />Stop
                         </button>
+                        <a v-else-if="card.pkg?.gated && (card.state === 'not-downloaded' || card.state === 'partial')" class="btn" :href="card.pkg.gated" target="_blank" rel="noopener noreferrer">
+                            <Icon name="download" :size="16" />Get on Hugging Face
+                        </a>
                         <button
                             v-else-if="card.state === 'not-downloaded' || card.state === 'partial'"
                             class="btn"
@@ -185,6 +188,9 @@ onMounted(loadDownloads);
                         <button v-if="card.state === 'downloading'" class="btn-secondary" type="button" :disabled="busy[`stop:${card.pkg!.id}`]" @click="stopDownload(card.pkg!)">
                             <span v-if="busy[`stop:${card.pkg!.id}`]" class="spin" /><Icon v-else name="stop" :size="16" />Stop
                         </button>
+                        <a v-else-if="card.pkg?.gated && (card.state === 'not-downloaded' || card.state === 'partial')" class="btn" :href="card.pkg.gated" target="_blank" rel="noopener noreferrer">
+                            <Icon name="download" :size="16" />Get on Hugging Face
+                        </a>
                         <button
                             v-else-if="card.state === 'not-downloaded' || card.state === 'partial'"
                             class="btn"

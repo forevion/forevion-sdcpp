@@ -1,0 +1,24 @@
+{
+  "voices": [
+    {
+      "id": "ta-female-1",
+      "name": "Tamil female (FLEURS)",
+      "language": "ta",
+      "gender": "female",
+      "file": "ta-female-1.wav",
+      "transcript": "இந்த பருவத்தின் முதல் நோய் பற்றிய தகவல் ஜூலை இறுதியில் பதிவு செய்யப்பட்டது.",
+      "license": "CC-BY-4.0",
+      "source": "Google FLEURS (google/fleurs, ta_in dev, 262589605644659320.wav)"
+    },
+    {
+      "id": "ta-male-1",
+      "name": "Tamil male (FLEURS)",
+      "language": "ta",
+      "gender": "male",
+      "file": "ta-male-1.wav",
+      "transcript": "வரைவு பகுப்பாய்வின் முடிவு ஒரு பொது வலைத்தளத்திற்கு வெளியிடப்படும்.",
+      "license": "CC-BY-4.0",
+      "source": "Google FLEURS (google/fleurs, ta_in dev, 3970193737736406096.wav)"
+    }
+  ]
+}

@@ -23,6 +23,8 @@ struct DGLModeParams {
     bool has_options() const;
     bool validate() const;
     int run(const SDContextParams& options, bool embed_metadata) const;
+    // Runs program source (a script or a generated program) in a new context.
+    int run_source(const SDContextParams& options, const std::string& source, bool embed_metadata = true) const;
 };
 
 #endif  // __EXAMPLES_CLI_DGL_H__

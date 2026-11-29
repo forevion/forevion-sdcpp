@@ -19,6 +19,7 @@ enum class AsyncJobKind {
     ImgGen,
     VidGen,
     Dgl,
+    Speech,
 };
 
 enum class AsyncJobStatus {
@@ -60,6 +61,8 @@ struct AsyncGenerationJob {
     ImgGenJobRequest img_gen;
     VidGenJobRequest vid_gen;
     std::string dgl_source;
+    // Speech jobs: the staged reference clip, removed after the run.
+    std::string speech_input_path;
     json dgl_result_info;
     std::vector<std::string> result_images_b64;
     json result_generation_info;

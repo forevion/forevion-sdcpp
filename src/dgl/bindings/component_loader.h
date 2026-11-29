@@ -14,6 +14,7 @@ namespace sd::dgl {
     PreparedResource load_vision_encoder(Values& args);
     PreparedResource load_audio_encoder(Values& args);
     PreparedResource load_audio_vae(Values& args);
+    PreparedResource load_speech_model(Values& args);
     PreparedResource load_ip_adapter(Values& args);
     PreparedResource load_photomaker(Values& args);
     PreparedResource load_pulid(Values& args);

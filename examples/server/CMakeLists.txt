@@ -69,12 +69,14 @@ add_executable(${TARGET}
     ../common/log.cpp
     ../common/media_io.cpp
     ../common/media_metadata.cpp
+    ../common/speech.cpp
     main.cpp
     server_access.cpp
     runtime.cpp
     model_catalog.cpp
     routes_models.cpp
     async_jobs.cpp
+    routes_speech.cpp
     routes_index.cpp
     routes_openai.cpp
     routes_sdapi.cpp
@@ -128,6 +130,10 @@ configure_file(downloads_builtin.h.in "${CMAKE_CURRENT_BINARY_DIR}/downloads_bui
 target_include_directories(${TARGET} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 install(TARGETS ${TARGET} RUNTIME)
+# Built-in reference voices for Text → speech, read from <sd-server folder>/voices.
+add_custom_command(TARGET ${TARGET} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/voices" "$<TARGET_FILE_DIR:${TARGET}>/voices")
+install(DIRECTORY voices DESTINATION bin)
 target_link_libraries(${TARGET} PRIVATE stable-diffusion ggml ${CMAKE_THREAD_LIBS_INIT})
 if(SD_WEBP)
     target_compile_definitions(${TARGET} PRIVATE SD_USE_WEBP)

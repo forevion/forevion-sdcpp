@@ -1,0 +1,17 @@
+# version: 0.0.0
+fn main() {
+    model = tts::load("../models/speech_models/indicf5/model.safetensors")
+    reference = audio::load("../models/speech_models/indicf5/prompts/PAN_F_HAPPY_00001.wav")
+    speech = tts::speak(
+        model,
+        "வணக்கம்! இன்று வானிலை மிகவும் அழகாக இருக்கிறது, நாம் கடற்கரைக்குச் செல்லலாம்.",
+        reference,
+        "ਭਹੰਪੀ ਵਿੱਚ ਸਮਾਰਕਾਂ ਦੇ ਭਵਨ ਨਿਰਮਾਣ ਕਲਾ ਦੇ ਵੇਰਵੇ ਗੁੰਝਲਦਾਰ ਅਤੇ ਹੈਰਾਨ ਕਰਨ ਵਾਲੇ ਹਨ, ਜੋ ਮੈਨੂੰ ਖੁਸ਼ ਕਰਦੇ  ਹਨ।",
+        steps = 32,
+        cfg = 2.0,
+        speed = 1.0,
+        seed = 42
+    )
+    audio::save("output/indicf5-tamil.wav", speech, format = "pcm16")
+    return speech
+}

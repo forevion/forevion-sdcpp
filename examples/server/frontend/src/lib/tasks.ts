@@ -21,12 +21,12 @@ export const TASKS: TaskDef[] = [
     { id: "t2i", label: "Text → image", hint: "Describe a picture.", output: "image" },
     { id: "i2i", label: "Image → image", hint: "Redraw a picture; strength sets how much changes.", output: "image" },
     { id: "edit", label: "Edit image", hint: "Change pictures with an instruction, using them as references.", output: "image" },
-    { id: "t2a", label: "Text → audio", hint: "Speech, music or sound from a description.", output: "audio" },
+    { id: "t2a", label: "Text → speech", hint: "Read text aloud in the voice of a short reference clip (IndicF5: 11 Indian languages, Tamil included).", output: "audio" },
 ];
 
 // Shown when no model can do a task at all.
 export const TASK_NOT_IN_SDCPP: Partial<Record<TaskId, string>> = {
-    t2a: "stable-diffusion.cpp has no audio-only model yet. Models with an audio decoder (LTX 2.3 / 2.5, MiniMax and HyperFlow H3) make a video with its soundtrack instead; pick Text → video with one of them.",
+    t2a: "Text → speech needs IndicF5. Get it on Models (accept its terms on Hugging Face first), or put model.safetensors and vocab.txt in models/speech_models/indicf5/.",
 };
 
 export function isVideoRecipe(recipe: Recipe | undefined) {

@@ -1646,6 +1646,33 @@
       }
     },
     {
+      "id": "indicf5",
+      "name": "IndicF5 (text to speech)",
+      "group": "Speech",
+      "description": "Speech in 11 Indian languages, Tamil included, in the voice of a short reference clip. F5-TTS flow matching with the Vocos vocoder in one fp32 file. About 50 s on a 16-core CPU for 6 s of speech at 32 steps.",
+      "license": "MIT",
+      "homepage": "https://huggingface.co/ai4bharat/IndicF5",
+      "gated": "https://huggingface.co/ai4bharat/IndicF5",
+      "speech": true,
+      "media": [
+        "audio"
+      ],
+      "files": [
+        {
+          "path": "speech_models/indicf5/model.safetensors",
+          "url": "https://huggingface.co/ai4bharat/IndicF5/resolve/main/model.safetensors",
+          "sha256": "ba7f3671180fb7784e24bd1dafc96e729a38ce02e7f6d3877cdef32525a1865c",
+          "size": 1402789408
+        },
+        {
+          "path": "speech_models/indicf5/vocab.txt",
+          "url": "https://huggingface.co/ai4bharat/IndicF5/resolve/main/checkpoints/vocab.txt",
+          "sha256": "d3a5ff6aac12ea4fb50628a66a97b20c1e83b9e5ca356e5afae17b511cda96df",
+          "size": 11283
+        }
+      ]
+    },
+    {
       "id": "lora-wan22-a14b-lightx2v-4-step-t2v",
       "name": "LightX2V 4-step (T2V) LoRA",
       "group": "LoRAs: Wan 2.2 A14B",

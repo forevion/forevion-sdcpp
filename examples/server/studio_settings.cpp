@@ -136,6 +136,10 @@ fs::path executable_folder() {
 
 }  // namespace
 
+fs::path server_executable_folder() {
+    return executable_folder();
+}
+
 void apply_studio_settings(SDSvrParams& params) {
     params.folders_configured = false;
     if (params.settings_file == "none") {

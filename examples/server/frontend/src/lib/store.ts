@@ -2,9 +2,9 @@ import { computed, reactive, watch } from "vue";
 
 import { api } from "./api";
 import { readVideoFrames } from "./frames";
-import { availableTasks, producesAudio } from "./tasks";
+import { availableTasks, producesAudio, TASKS } from "./tasks";
 import type { TaskId } from "./tasks";
-import type { DownloadCatalog, Job, JobSummaryEntry, LoraEntry, LoraFile, ModelFile, OutputEntry, Recipe, SystemInfo } from "./types";
+import type { DownloadCatalog, Job, JobSummaryEntry, LoraEntry, LoraFile, ModelFile, OutputEntry, Recipe, SpeechModel, SpeechVoice, SystemInfo } from "./types";
 
 export type Aspect = "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
 export type SizePreset = "small" | "normal";
@@ -18,6 +18,12 @@ export interface LoraPick {
 }
 
 export interface CreateForm {
+    // Text → speech: the reference clip's transcript, speaking rate and chosen IndicF5 checkpoint.
+    speechRefText: string;
+    speechSpeed: number;
+    speechModel: string;
+    // A listed reference voice by ID, or "" for the user's own clip and transcript.
+    speechVoice: string;
     recipeId: string;
     mode: "video" | "image";
     task: TaskId;
@@ -45,6 +51,10 @@ const FORM_KEY = "sdcpp-studio-form";
 
 function loadForm(): CreateForm {
     const fallback: CreateForm = {
+        speechRefText: "",
+        speechSpeed: 1,
+        speechModel: "",
+        speechVoice: "ta-female-1",
         recipeId: "",
         mode: "video",
         task: "t2v",
@@ -76,6 +86,8 @@ export const state = reactive({
     recipes: [] as Recipe[],
     files: [] as ModelFile[],
     loras: [] as LoraFile[],
+    speechModels: [] as SpeechModel[],
+    speechVoices: [] as SpeechVoice[],
     jobs: [] as JobSummaryEntry[],
     activeJob: null as Job | null,
     outputs: [] as OutputEntry[],
@@ -161,7 +173,7 @@ export const selectedFiles = computed<Record<string, string>>(() => {
 // Human-readable reasons the current selection cannot run yet.
 export const missingFiles = computed<string[]>(() => {
     const recipe = currentRecipe.value;
-    if (!recipe) return [];
+    if (!recipe || currentTask.value?.id === "t2a") return [];
     const files = selectedFiles.value;
     const missing = recipe.slots.filter((s) => s.required && !files[s.id]).map((s) => s.label || s.id);
     for (const group of recipe.required_any || [])
@@ -359,7 +371,12 @@ export const plan = computed(() => {
 
 // What the chosen config accepts, from the server's resolved recipe features.
 // Tasks the chosen model offers, and the one in use (falls back to the first available).
-export const tasks = computed(() => availableTasks(currentRecipe.value));
+// Text → speech uses its own IndicF5 checkpoint, so it is offered whatever model is chosen.
+export const tasks = computed(() => {
+    const list = availableTasks(currentRecipe.value);
+    const speech = TASKS.find((t) => t.id === "t2a");
+    return state.speechModels.length && speech ? [...list, speech] : list;
+});
 export const currentTask = computed(() => tasks.value.find((t) => t.id === state.form.task) || tasks.value[0]);
 
 // What the chosen model accepts for the current task.
@@ -376,7 +393,8 @@ export const inputSupport = computed(() => {
         vaceReference,
         endFrame: task === "i2v" && Boolean(features.end_image),
         refImages: (task === "edit" || task === "r2v") && Boolean(features.ref_images),
-        audio: task === "s2v" || (task === "r2v" && Boolean(features.ref_audios)),
+        audio: task === "s2v" || (task === "t2a" && !selectedVoice.value) || (task === "r2v" && Boolean(features.ref_audios)),
+        speech: task === "t2a",
         control: task === "v2v",
         upscale: task === "upscale",
         strength: task === "i2i",
@@ -393,14 +411,32 @@ export const missingInputs = computed<string[]>(() => {
     if (currentTask.value?.id === "edit" && !inputs.refImages.length) missing.push("at least one image to edit");
     if (currentTask.value?.id === "r2v" && !support.vaceReference && !inputs.refImages.length && !inputs.audio) missing.push("a reference image or audio clip");
     if (currentTask.value?.id === "s2v" && !inputs.audio) missing.push("a speech audio clip");
+    if (currentTask.value?.id === "t2a" && !selectedVoice.value && !inputs.audio) missing.push("a reference voice clip");
+    if (currentTask.value?.id === "t2a" && !selectedVoice.value && !state.form.speechRefText.trim()) missing.push("the reference clip's transcript");
     if (support.control && !inputs.control) missing.push("a control video");
     if (support.upscale && !inputs.upscale) missing.push("a video to upscale");
     return missing;
 });
 
-export function buildRequest(): { kind: "img_gen" | "vid_gen"; body: Record<string, unknown> } | null {
+export function buildRequest(): { kind: "img_gen" | "vid_gen" | "speech"; body: Record<string, unknown> } | null {
     const p = plan.value;
     const form = state.form;
+    if (currentTask.value?.id === "t2a") {
+        const voice = selectedVoice.value;
+        if (!form.prompt.trim() || missingInputs.value.length || (!voice && !state.inputs.audio)) return null;
+        return {
+            kind: "speech",
+            body: {
+                text: form.prompt.trim(),
+                ...(voice ? { voice: voice.id } : { ref_audio: state.inputs.audio!.data, ref_text: form.speechRefText.trim() }),
+                speed: form.speechSpeed,
+                seed: form.lockSeed ? form.seed : -1,
+                model: form.speechModel || undefined,
+                ...(form.steps != null ? { steps: form.steps } : {}),
+                ...(form.cfg != null ? { cfg: form.cfg } : {}),
+            },
+        };
+    }
     const upscaling = currentTask.value?.id === "upscale";
     if (!p.recipe || (!upscaling && !form.prompt.trim()) || missingFiles.value.length || missingInputs.value.length) return null;
     const usesVideoEndpoint = recipeIsVideo(p.recipe);
@@ -548,6 +584,7 @@ export async function loadCatalog(refresh = false) {
         const [recipes, files] = await Promise.all([api.recipes(), api.files(), loadLoras()]);
         state.recipes = recipes.recipes;
         state.files = files.files;
+        await loadSpeechModels();
         if (!state.recipes.some((r) => r.id === state.form.recipeId) && readyRecipes.value.length) {
             const preferred = readyRecipes.value.find((r) => /kandinsky6.*fast/.test(r.id)) || readyRecipes.value[0];
             state.form.recipeId = preferred.id;
@@ -577,6 +614,20 @@ export async function loadOutputs() {
         /* keep the previous list */
     } finally {
         state.loading.outputs = false;
+    }
+}
+
+// The chosen built-in or folder voice; null means the user's own clip.
+export const selectedVoice = computed(() => state.speechVoices.find((v) => v.id === state.form.speechVoice) || null);
+
+export async function loadSpeechModels() {
+    try {
+        const [models, voices] = await Promise.all([api.speechModels(), api.speechVoices()]);
+        state.speechModels = models.models;
+        state.speechVoices = voices.voices;
+        if (state.form.speechModel && !state.speechModels.some((m) => m.path === state.form.speechModel)) state.form.speechModel = "";
+    } catch {
+        state.speechModels = [];
     }
 }
 
@@ -704,6 +755,15 @@ export function reuse(output: OutputEntry) {
     const form = state.form;
     form.prompt = output.prompt || "";
     form.submittedPrompt = "";
+    if (output.kind === "speech") {
+        form.speechRefText = output.ref_text || "";
+        form.speechSpeed = output.speed || 1;
+        form.speechModel = output.models?.speech_model || "";
+        form.speechVoice = output.voice || "";
+        if (!output.voice) restoreInputs(output, false);
+        form.task = "t2a";
+        return;
+    }
     form.negativePrompt = output.negative_prompt || "";
     if (output.recipe && state.recipes.some((r) => r.id === output.recipe)) {
         form.recipeId = output.recipe;
