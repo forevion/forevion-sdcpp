@@ -4,7 +4,7 @@ import { api } from "./api";
 import { readVideoFrames } from "./frames";
 import { availableTasks, producesAudio, TASKS } from "./tasks";
 import type { TaskId } from "./tasks";
-import type { DownloadCatalog, Job, JobSummaryEntry, LoraEntry, LoraFile, ModelFile, OutputEntry, Recipe, SpeechModel, SystemInfo } from "./types";
+import type { DownloadCatalog, Job, JobSummaryEntry, LoraEntry, LoraFile, ModelFile, OutputEntry, Recipe, SpeechModel, SpeechVoice, SystemInfo } from "./types";
 
 export type Aspect = "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
 export type SizePreset = "small" | "normal";
@@ -22,6 +22,8 @@ export interface CreateForm {
     speechRefText: string;
     speechSpeed: number;
     speechModel: string;
+    // A listed reference voice by ID, or "" for the user's own clip and transcript.
+    speechVoice: string;
     recipeId: string;
     mode: "video" | "image";
     task: TaskId;
@@ -52,6 +54,7 @@ function loadForm(): CreateForm {
         speechRefText: "",
         speechSpeed: 1,
         speechModel: "",
+        speechVoice: "ta-female-1",
         recipeId: "",
         mode: "video",
         task: "t2v",
@@ -84,6 +87,7 @@ export const state = reactive({
     files: [] as ModelFile[],
     loras: [] as LoraFile[],
     speechModels: [] as SpeechModel[],
+    speechVoices: [] as SpeechVoice[],
     jobs: [] as JobSummaryEntry[],
     activeJob: null as Job | null,
     outputs: [] as OutputEntry[],
@@ -389,7 +393,7 @@ export const inputSupport = computed(() => {
         vaceReference,
         endFrame: task === "i2v" && Boolean(features.end_image),
         refImages: (task === "edit" || task === "r2v") && Boolean(features.ref_images),
-        audio: task === "s2v" || task === "t2a" || (task === "r2v" && Boolean(features.ref_audios)),
+        audio: task === "s2v" || (task === "t2a" && !selectedVoice.value) || (task === "r2v" && Boolean(features.ref_audios)),
         speech: task === "t2a",
         control: task === "v2v",
         upscale: task === "upscale",
@@ -407,8 +411,8 @@ export const missingInputs = computed<string[]>(() => {
     if (currentTask.value?.id === "edit" && !inputs.refImages.length) missing.push("at least one image to edit");
     if (currentTask.value?.id === "r2v" && !support.vaceReference && !inputs.refImages.length && !inputs.audio) missing.push("a reference image or audio clip");
     if (currentTask.value?.id === "s2v" && !inputs.audio) missing.push("a speech audio clip");
-    if (currentTask.value?.id === "t2a" && !inputs.audio) missing.push("a reference voice clip");
-    if (currentTask.value?.id === "t2a" && !state.form.speechRefText.trim()) missing.push("the reference clip's transcript");
+    if (currentTask.value?.id === "t2a" && !selectedVoice.value && !inputs.audio) missing.push("a reference voice clip");
+    if (currentTask.value?.id === "t2a" && !selectedVoice.value && !state.form.speechRefText.trim()) missing.push("the reference clip's transcript");
     if (support.control && !inputs.control) missing.push("a control video");
     if (support.upscale && !inputs.upscale) missing.push("a video to upscale");
     return missing;
@@ -418,13 +422,13 @@ export function buildRequest(): { kind: "img_gen" | "vid_gen" | "speech"; body: 
     const p = plan.value;
     const form = state.form;
     if (currentTask.value?.id === "t2a") {
-        if (!form.prompt.trim() || missingInputs.value.length || !state.inputs.audio) return null;
+        const voice = selectedVoice.value;
+        if (!form.prompt.trim() || missingInputs.value.length || (!voice && !state.inputs.audio)) return null;
         return {
             kind: "speech",
             body: {
                 text: form.prompt.trim(),
-                ref_audio: state.inputs.audio.data,
-                ref_text: form.speechRefText.trim(),
+                ...(voice ? { voice: voice.id } : { ref_audio: state.inputs.audio!.data, ref_text: form.speechRefText.trim() }),
                 speed: form.speechSpeed,
                 seed: form.lockSeed ? form.seed : -1,
                 model: form.speechModel || undefined,
@@ -613,9 +617,14 @@ export async function loadOutputs() {
     }
 }
 
+// The chosen built-in or folder voice; null means the user's own clip.
+export const selectedVoice = computed(() => state.speechVoices.find((v) => v.id === state.form.speechVoice) || null);
+
 export async function loadSpeechModels() {
     try {
-        state.speechModels = (await api.speechModels()).models;
+        const [models, voices] = await Promise.all([api.speechModels(), api.speechVoices()]);
+        state.speechModels = models.models;
+        state.speechVoices = voices.voices;
         if (state.form.speechModel && !state.speechModels.some((m) => m.path === state.form.speechModel)) state.form.speechModel = "";
     } catch {
         state.speechModels = [];
@@ -750,7 +759,8 @@ export function reuse(output: OutputEntry) {
         form.speechRefText = output.ref_text || "";
         form.speechSpeed = output.speed || 1;
         form.speechModel = output.models?.speech_model || "";
-        restoreInputs(output, false);
+        form.speechVoice = output.voice || "";
+        if (!output.voice) restoreInputs(output, false);
         form.task = "t2a";
         return;
     }

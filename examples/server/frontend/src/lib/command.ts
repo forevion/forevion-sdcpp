@@ -1,4 +1,4 @@
-import { buildRequest, currentLoras, currentRecipe, currentTask, inputSupport, loraEntries, loraInstalled, plan, recipeIsVideo, selectedFiles, state } from "./store";
+import { buildRequest, currentLoras, currentRecipe, currentTask, selectedVoice, inputSupport, loraEntries, loraInstalled, plan, recipeIsVideo, selectedFiles, state } from "./store";
 
 // sd-cli flag for each model input (slot) of a config.
 const SLOT_FLAGS: Record<string, string> = {
@@ -59,8 +59,8 @@ function speechPreview(): CommandPreview {
         ["--mode", "speech"],
         ["--model", model],
         ["--prompt", form.prompt.trim() || "text to speak"],
-        ["--ref-audio", state.inputs.audio?.name || "reference.wav"],
-        ["--ref-text", form.speechRefText.trim() || "transcript of the reference clip"],
+        ["--ref-audio", selectedVoice.value ? `voices/${selectedVoice.value.file}` : state.inputs.audio?.name || "reference.wav"],
+        ["--ref-text", selectedVoice.value?.transcript || form.speechRefText.trim() || "transcript of the reference clip"],
         ["--speech-speed", String(form.speechSpeed)],
         ["--steps", String(form.steps ?? 32)],
         ["--cfg-scale", String(form.cfg ?? 2)],

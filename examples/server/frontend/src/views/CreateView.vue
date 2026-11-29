@@ -40,6 +40,7 @@ import {
     recipeIsVideo,
     remainingSeconds,
     resetFileChoices,
+    selectedVoice,
     reuse,
     selectedFiles,
     stageLabels,
@@ -92,7 +93,7 @@ const startImages = computed(() => (state.inputs.startImage ? [{ name: state.inp
 const endImages = computed(() => (state.inputs.endImage ? [{ name: state.inputs.endName, data: state.inputs.endImage }] : []));
 const hasInputs = computed(() => {
     const s = inputSupport.value;
-    return s.startFrame || s.endFrame || s.refImages || s.audio || s.control || s.upscale || s.strength;
+    return s.startFrame || s.endFrame || s.refImages || s.audio || s.speech || s.control || s.upscale || s.strength;
 });
 const upscaling = computed(() => currentTask.value?.id === "upscale");
 const speaking = computed(() => currentTask.value?.id === "t2a");
@@ -411,6 +412,17 @@ function resetAdvanced() {
                             <span>{{ currentTask?.id === "edit" ? "Images to edit" : "Reference images" }} <em class="faint">{{ currentTask?.id === "edit" ? "describe the change in the prompt" : "refer to them as Picture 1, Picture 2 … in the prompt" }}</em></span>
                             <ImageInput :images="state.inputs.refImages" multiple :max="4" @add="state.inputs.refImages.push($event)" @remove="state.inputs.refImages.splice($event, 1)" />
                         </div>
+                        <div v-if="inputSupport.speech" class="field">
+                            <span>Voice</span>
+                            <select v-model="form.speechVoice" class="input" aria-label="Voice">
+                                <option v-for="v in state.speechVoices" :key="v.id" :value="v.id">{{ v.name }}</option>
+                                <option value="">My own clip…</option>
+                            </select>
+                            <template v-if="selectedVoice">
+                                <audio :key="selectedVoice.url" :src="selectedVoice.url" controls preload="none" class="voice-preview" />
+                                <small class="faint">“{{ selectedVoice.transcript }}”<template v-if="selectedVoice.source"> · {{ selectedVoice.source }}, {{ selectedVoice.license }}</template></small>
+                            </template>
+                        </div>
                         <div v-if="inputSupport.audio" class="field">
                             <span>{{ currentTask?.id === "s2v" ? "Speech" : speaking ? "Reference voice" : "Reference audio" }} <em :class="currentTask?.id === 's2v' || speaking ? 'req' : 'faint'">{{ currentTask?.id === "s2v" || speaking ? "required" : "optional" }}</em></span>
                             <AudioInput :audio="state.inputs.audio" @set="state.inputs.audio = $event" />
@@ -419,8 +431,8 @@ function resetAdvanced() {
                             </small>
                         </div>
                         <template v-if="inputSupport.speech">
-                            <small class="faint">A clean 3–12 s clip of one speaker; longer clips are cut at 15 s. Clone only voices you have permission to use (IndicF5 terms of use).</small>
-                            <label class="field">
+                            <small v-if="!selectedVoice" class="faint">A clean 3–12 s clip of one speaker; longer clips are cut at 15 s. Clone only voices you have permission to use (IndicF5 terms of use).</small>
+                            <label v-if="!selectedVoice" class="field">
                                 <span>Transcript of the reference <em class="req">required</em></span>
                                 <textarea v-model="form.speechRefText" class="input" rows="2" placeholder="The exact words spoken in the clip" />
                             </label>

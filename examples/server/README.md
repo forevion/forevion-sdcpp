@@ -293,8 +293,11 @@ On a CPU a 448x256, 17-frame clip takes a few minutes; see the
 #### Text to speech
 
 With IndicF5 in `models/speech_models/<folder>/` (`model.safetensors` and `vocab.txt`), Create
-offers **Text → speech**. Add a reference voice clip (3–12 s of one speaker; longer clips are
-cut at 15 s), type its exact transcript and the text to speak, and set **Speed** if needed.
+offers **Text → speech**. Pick a **Voice**: the built-in Tamil female and male voices (Google
+FLEURS, CC-BY-4.0, in `voices/` next to `sd-server`), your own clips in
+`models/speech_models/voices/` (a WAV plus a `.txt` transcript of the same name), or **My own
+clip…** to upload a clip (3–12 s of one speaker; longer clips are cut at 15 s) and type its exact
+transcript. Type the text to speak and set **Speed** if needed.
 Steps, CFG and seed are under **Advanced**. The result is a 24 kHz WAV that plays in Create and
 the **Gallery**. Clone only voices you have permission to use. The IndicF5 repository is gated,
 so the **Models** page links to it instead of downloading; see the

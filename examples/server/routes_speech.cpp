@@ -7,6 +7,7 @@
 #include "common/speech.h"
 #include "library.h"
 #include "model_catalog.h"
+#include "studio_settings.h"
 
 namespace fs = std::filesystem;
 
@@ -34,6 +35,63 @@ static json find_speech_models(const ServerRuntime& runtime) {
     return models;
 }
 
+// Reference voices: the built-in ones in <sd-server folder>/voices/voices.json, then the user's
+// WAV clips in <models>/speech_models/voices/ with the transcript in a .txt file of the same name.
+static json find_speech_voices(const ServerRuntime& runtime) {
+    json voices = json::array();
+    std::error_code error;
+    const auto builtin = server_executable_folder() / "voices";
+    if (std::ifstream file(builtin / "voices.json", std::ios::binary); file) {
+        try {
+            const json catalog = json::parse(file);
+            for (auto voice : catalog.at("voices")) {
+                const auto path = builtin / fs::u8path(voice.at("file").get<std::string>());
+                if (voice.at("file").get<std::string>().find_first_of("/\\") != std::string::npos || !fs::is_regular_file(path, error))
+                    continue;
+                voice["path"]    = path.u8string();
+                voice["builtin"] = true;
+                voices.push_back(std::move(voice));
+            }
+        } catch (const std::exception&) {
+        }
+    }
+    for (const auto& root : get_model_roots(*runtime.svr_params))
+        for (const auto& directory : model_category_directories(root, "speech_models")) {
+            const auto folder = directory / "voices";
+            if (!fs::is_directory(folder, error))
+                continue;
+            for (const auto& entry : fs::directory_iterator(folder, error)) {
+                if (!entry.is_regular_file() || entry.path().extension() != ".wav")
+                    continue;
+                std::ifstream text(fs::path(entry.path()).replace_extension(".txt"), std::ios::binary);
+                std::string transcript{std::istreambuf_iterator<char>(text), std::istreambuf_iterator<char>()};
+                while (!transcript.empty() && std::isspace(static_cast<unsigned char>(transcript.back())))
+                    transcript.pop_back();
+                if (transcript.empty())
+                    continue;
+                const auto stem = entry.path().stem().u8string();
+                voices.push_back({{"id", "user-" + stem}, {"name", stem}, {"file", entry.path().filename().u8string()},
+                                  {"transcript", transcript}, {"path", entry.path().u8string()}, {"builtin", false}});
+            }
+        }
+    for (auto& voice : voices)
+        voice["url"] = "/sdcpp/v1/speech/voices/" + voice.at("id").get<std::string>() + "/audio";
+    return voices;
+}
+
+static json public_voices(json voices) {
+    for (auto& voice : voices)
+        voice.erase("path");
+    return voices;
+}
+
+static const json* find_voice(const json& voices, const std::string& id) {
+    for (const auto& voice : voices)
+        if (voice.at("id") == id)
+            return &voice;
+    return nullptr;
+}
+
 static bool write_bytes(const fs::path& path, const std::string& bytes) {
     std::error_code error;
     fs::create_directories(path.parent_path(), error);
@@ -47,6 +105,22 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
 
     routes.get("/sdcpp/v1/speech/models", [runtime](const httplib::Request&, httplib::Response& res) {
         res.set_content(json({{"models", find_speech_models(*runtime)}}).dump(), "application/json");
+    });
+
+    routes.get("/sdcpp/v1/speech/voices", [runtime](const httplib::Request&, httplib::Response& res) {
+        res.set_content(json({{"voices", public_voices(find_speech_voices(*runtime))}}).dump(), "application/json");
+    });
+
+    routes.get(R"(/sdcpp/v1/speech/voices/([A-Za-z0-9_.\-]+)/audio)", [runtime](const httplib::Request& req, httplib::Response& res) {
+        const auto voices = find_speech_voices(*runtime);
+        const auto* voice = find_voice(voices, req.matches[1]);
+        std::ifstream file(voice ? fs::u8path(voice->at("path").get<std::string>()) : fs::path(), std::ios::binary);
+        if (!voice || !file) {
+            res.status = 404;
+            res.set_content(R"({"error":"voice not found"})", "application/json");
+            return;
+        }
+        res.set_content(std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()}, "audio/wav");
     });
 
     routes.post("/sdcpp/v1/speech", [runtime](const httplib::Request& req, httplib::Response& res) {
@@ -65,7 +139,7 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
         SpeechRequest request;
         try {
             request.text        = body.at("text").get<std::string>();
-            request.ref_text    = body.at("ref_text").get<std::string>();
+            request.ref_text    = body.value("ref_text", std::string());
             request.steps       = body.value("steps", 32);
             request.cfg         = body.value("cfg", 2.f);
             request.speed       = body.value("speed", 1.f);
@@ -76,8 +150,19 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
         }
         if (request.seed < 0)
             request.seed = unix_timestamp_now_ms() % 2147483647;
+        const auto voice_id = body.value("voice", std::string());
+        json voice;
+        if (!voice_id.empty()) {
+            const auto voices = find_speech_voices(*runtime);
+            const auto* found = find_voice(voices, voice_id);
+            if (!found)
+                return fail(400, "unknown voice '" + voice_id + "'");
+            voice = *found;
+            if (request.ref_text.empty())
+                request.ref_text = voice.at("transcript").get<std::string>();
+        }
         if (request.text.empty() || request.ref_text.empty())
-            return fail(400, "text and ref_text must not be empty");
+            return fail(400, "text and ref_text (or a voice) must not be empty");
         if (request.steps < 1 || request.steps > 256 || !(request.speed >= 0.25f && request.speed <= 4.f) || !(request.cfg >= 0.f && request.cfg <= 20.f))
             return fail(400, "steps must be 1-256, speed 0.25-4 and cfg 0-20");
 
@@ -92,13 +177,13 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
             return fail(400, models.empty() ? "no speech model installed: put the IndicF5 model.safetensors and vocab.txt in models/speech_models/<folder>/"
                                             : "unknown speech model '" + requested + "'");
 
-        const std::string upload = body.value("ref_audio", std::string());
+        const std::string upload = voice.is_null() ? body.value("ref_audio", std::string()) : std::string();
         std::string audio        = upload;
         if (const auto comma = audio.find(','); audio.rfind("data:", 0) == 0 && comma != std::string::npos)
             audio = audio.substr(comma + 1);
         std::string wav;
-        if (audio.empty() || !decode_base64(audio, wav) || wav.rfind("RIFF", 0) != 0)
-            return fail(400, "ref_audio must be a base64 (or data URL) WAV clip");
+        if (voice.is_null() && (audio.empty() || !decode_base64(audio, wav) || wav.rfind("RIFF", 0) != 0))
+            return fail(400, "ref_audio must be a base64 (or data URL) WAV clip, or pick a voice");
 
         auto job      = std::make_shared<AsyncGenerationJob>();
         job->kind     = AsyncJobKind::Speech;
@@ -107,15 +192,19 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
             std::lock_guard<std::mutex> lock(manager.mutex);
             job->id = make_async_job_id(manager);
         }
-        // audio::load reads a file, so the uploaded clip is staged in the temporary folder for the run.
+        // audio::load reads a file, so an uploaded clip is staged in the temporary folder for the run.
         std::error_code error;
-        job->speech_input_path = (fs::temp_directory_path(error) / "sd-server-speech" / (job->id + "-reference.wav")).u8string();
-        if (!write_bytes(fs::u8path(job->speech_input_path), wav))
-            return fail(500, "cannot stage the reference audio");
-        request.ref_audio_path = job->speech_input_path;
-        job->dgl_source        = speech_dgl_source(request);
+        if (voice.is_null()) {
+            job->speech_input_path = (fs::temp_directory_path(error) / "sd-server-speech" / (job->id + "-reference.wav")).u8string();
+            if (!write_bytes(fs::u8path(job->speech_input_path), wav))
+                return fail(500, "cannot stage the reference audio");
+            request.ref_audio_path = job->speech_input_path;
+        } else {
+            request.ref_audio_path = voice.at("path").get<std::string>();
+        }
+        job->dgl_source = speech_dgl_source(request);
 
-        const auto inputs = save_job_inputs(*runtime, {{"ref_audios", json::array({upload})}});
+        const auto inputs = voice.is_null() ? save_job_inputs(*runtime, {{"ref_audios", json::array({upload})}}) : json::object();
         job->summary      = {{"kind", "speech"},
                              {"prompt", request.text},
                              {"ref_text", request.ref_text},
@@ -124,6 +213,7 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
                              {"cfg", request.cfg},
                              {"speed", request.speed},
                              {"recipe", "IndicF5"},
+                             {"voice", voice_id},
                              {"models", {{"speech_model", request.model_path}}}};
         if (!inputs.empty())
             job->summary["inputs"] = inputs;
@@ -131,7 +221,8 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
         std::lock_guard<std::mutex> lock(manager.mutex);
         purge_expired_jobs(manager);
         if (count_pending_jobs(manager) >= manager.max_pending_jobs) {
-            fs::remove(fs::u8path(job->speech_input_path), error);
+            if (!job->speech_input_path.empty())
+                fs::remove(fs::u8path(job->speech_input_path), error);
             return fail(429, "Job queue is full");
         }
         manager.jobs.emplace(job->id, job);

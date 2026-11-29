@@ -94,6 +94,7 @@ export interface JobSummary {
     lora?: LoraEntry[];
     // Speech jobs: the reference transcript, speaking rate and guidance.
     ref_text?: string;
+    voice?: string;
     speed?: number;
     cfg?: number;
     // Where the job ran, for example "GPU · NVIDIA L4" or "CPU".
@@ -117,6 +118,21 @@ export interface Job {
 
 export interface JobSummaryEntry extends Job {
     summary: JobSummary | null;
+}
+
+// A reference voice for Text → speech: built in, or a WAV with a .txt transcript in
+// <models>/speech_models/voices/.
+export interface SpeechVoice {
+    id: string;
+    name: string;
+    transcript: string;
+    url: string;
+    builtin: boolean;
+    file: string;
+    language?: string;
+    gender?: string;
+    license?: string;
+    source?: string;
 }
 
 // An IndicF5 checkpoint found under <models>/speech_models/.

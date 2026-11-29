@@ -26,6 +26,14 @@ download the files yourself.
 | Character vocabulary | `checkpoints/vocab.txt` | found beside the model or in its `checkpoints` folder; `--speech-vocab` / `vocab =` to override | Required |
 | Example reference clips | `prompts/*.wav` | `--ref-audio` / `audio::load` | Optional |
 
+### Reference voices
+
+The voice comes only from the reference clip; the text prompt does not change it. sd-server
+ships two Tamil voices from [Google FLEURS](https://huggingface.co/datasets/google/fleurs)
+(CC-BY-4.0) in `voices/` next to the executable, a female and a male read-speech clip with
+their transcripts ([details](../../examples/server/voices/README.md)). Add your own as a WAV
+plus a `.txt` transcript of the same name in `models/speech_models/voices/`.
+
 For the Web UI, put both files in `models/speech_models/indicf5/` (the **IndicF5** entry
 on the **Models** page lists them and links to the model page).
 
@@ -35,8 +43,9 @@ on the **Models** page lists them and links to the model page).
 
 Start the server as described in the [Web UI guide](../../examples/server/README.md). When an
 IndicF5 checkpoint is in `models/speech_models/`, **Create** offers **Text → speech** with any
-model selected. Add the reference voice (any format the browser decodes, sent as WAV) and its
-exact transcript, type the text to speak and click **Generate**. The result plays in Create and
+model selected. Pick a **Voice** (the built-in Tamil voices, your folder voices, or **My own
+clip…** to upload a clip in any format the browser decodes and type its exact transcript),
+type the text to speak and click **Generate**. The result plays in Create and
 in the **Gallery**; **Reuse** restores the text, clip and transcript.
 
 ### DGL
@@ -97,6 +106,8 @@ in the **Gallery**; **Reuse** restores the text, clip and transcript.
 
 ## Notes and limitations
 
+- With the built-in Tamil voices, 32 steps took 39 s (female) and 47 s (male) for 6–7 s of
+  speech.
 - The reference clip is mixed to mono, resampled to 24 kHz, cut at 15 s and trimmed of edge
   silence. The transcript must match it word for word; mismatches show up as skipped or
   repeated words.
