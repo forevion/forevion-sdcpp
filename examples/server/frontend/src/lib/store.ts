@@ -24,6 +24,8 @@ export interface CreateForm {
     speechModel: string;
     // A listed reference voice by ID, or "" for the user's own clip and transcript.
     speechVoice: string;
+    // Indic Parler-TTS: the voice in words.
+    speechDescription: string;
     recipeId: string;
     mode: "video" | "image";
     task: TaskId;
@@ -55,6 +57,7 @@ function loadForm(): CreateForm {
         speechSpeed: 1,
         speechModel: "",
         speechVoice: "ta-female-1",
+        speechDescription: "A female speaker speaks clearly at a moderate pace with a pleasant tone. The recording is very clear and close-sounding.",
         recipeId: "",
         mode: "video",
         task: "t2v",
@@ -393,7 +396,7 @@ export const inputSupport = computed(() => {
         vaceReference,
         endFrame: task === "i2v" && Boolean(features.end_image),
         refImages: (task === "edit" || task === "r2v") && Boolean(features.ref_images),
-        audio: task === "s2v" || (task === "t2a" && !selectedVoice.value) || (task === "r2v" && Boolean(features.ref_audios)),
+        audio: task === "s2v" || (task === "t2a" && !describedSpeech.value && !selectedVoice.value) || (task === "r2v" && Boolean(features.ref_audios)),
         speech: task === "t2a",
         control: task === "v2v",
         upscale: task === "upscale",
@@ -411,8 +414,9 @@ export const missingInputs = computed<string[]>(() => {
     if (currentTask.value?.id === "edit" && !inputs.refImages.length) missing.push("at least one image to edit");
     if (currentTask.value?.id === "r2v" && !support.vaceReference && !inputs.refImages.length && !inputs.audio) missing.push("a reference image or audio clip");
     if (currentTask.value?.id === "s2v" && !inputs.audio) missing.push("a speech audio clip");
-    if (currentTask.value?.id === "t2a" && !selectedVoice.value && !inputs.audio) missing.push("a reference voice clip");
-    if (currentTask.value?.id === "t2a" && !selectedVoice.value && !state.form.speechRefText.trim()) missing.push("the reference clip's transcript");
+    if (currentTask.value?.id === "t2a" && describedSpeech.value && !state.form.speechDescription.trim()) missing.push("a voice description");
+    if (currentTask.value?.id === "t2a" && !describedSpeech.value && !selectedVoice.value && !inputs.audio) missing.push("a reference voice clip");
+    if (currentTask.value?.id === "t2a" && !describedSpeech.value && !selectedVoice.value && !state.form.speechRefText.trim()) missing.push("the reference clip's transcript");
     if (support.control && !inputs.control) missing.push("a control video");
     if (support.upscale && !inputs.upscale) missing.push("a video to upscale");
     return missing;
@@ -421,6 +425,18 @@ export const missingInputs = computed<string[]>(() => {
 export function buildRequest(): { kind: "img_gen" | "vid_gen" | "speech"; body: Record<string, unknown> } | null {
     const p = plan.value;
     const form = state.form;
+    if (currentTask.value?.id === "t2a" && describedSpeech.value) {
+        if (!form.prompt.trim() || missingInputs.value.length) return null;
+        return {
+            kind: "speech",
+            body: {
+                text: form.prompt.trim(),
+                description: form.speechDescription.trim(),
+                seed: form.lockSeed ? form.seed : -1,
+                model: speechModelChoice.value?.path,
+            },
+        };
+    }
     if (currentTask.value?.id === "t2a") {
         const voice = selectedVoice.value;
         if (!form.prompt.trim() || missingInputs.value.length || (!voice && !state.inputs.audio)) return null;
@@ -620,6 +636,12 @@ export async function loadOutputs() {
 // The chosen built-in or folder voice; null means the user's own clip.
 export const selectedVoice = computed(() => state.speechVoices.find((v) => v.id === state.form.speechVoice) || null);
 
+// The speech checkpoint a run would use (the first one when none is picked).
+export const speechModelChoice = computed(() => state.speechModels.find((m) => m.path === state.form.speechModel) || state.speechModels[0] || null);
+
+// Indic Parler-TTS takes a voice description instead of a reference clip.
+export const describedSpeech = computed(() => speechModelChoice.value?.family === "parler");
+
 export async function loadSpeechModels() {
     try {
         const [models, voices] = await Promise.all([api.speechModels(), api.speechVoices()]);
@@ -760,7 +782,8 @@ export function reuse(output: OutputEntry) {
         form.speechSpeed = output.speed || 1;
         form.speechModel = output.models?.speech_model || "";
         form.speechVoice = output.voice || "";
-        if (!output.voice) restoreInputs(output, false);
+        if (output.description) form.speechDescription = output.description;
+        else if (!output.voice) restoreInputs(output, false);
         form.task = "t2a";
         return;
     }

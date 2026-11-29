@@ -845,7 +845,11 @@ static bool execute_speech_job(ServerRuntime& runtime, AsyncGenerationJob& job, 
             error_message = "speech synthesis returned no audio";
             return false;
         }
-        const auto wav = encode_wav_to_vector(static_cast<const float*>(sd_tensor_data(samples)), uint64_t(sd_tensor_dim(samples, 1)), 1, 24000);
+        int64_t sample_rate = 24000;
+        if (const auto* rate = sd_dgl_value_field(sd_dgl_result_root(result.get()), "sample_rate"))
+            sd_dgl_value_get_int(rate, &sample_rate);
+        const auto wav = encode_wav_to_vector(static_cast<const float*>(sd_tensor_data(samples)), uint64_t(sd_tensor_dim(samples, 1)), 1,
+                                              int(sample_rate));
         media_b64      = base64_encode(wav);
         return !wav.empty();
     } catch (const std::exception& error) {

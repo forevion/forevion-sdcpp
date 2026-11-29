@@ -89,6 +89,7 @@ and [NumPy tensor files](../dgl.md#tensor-files).
 | [AnimateDiff – image to video](../models/animatediff.md) | [Generate the initial image](animatediff/realisticvision-v6-txt2img.dgl) · [Image to video](animatediff/animatediff-realisticvision-v6-img2video.dgl) |
 | [HunyuanVideo 1.5](../models/hunyuan_video.md) | [720p text to video](hunyuan_video/hunyuanvideo1-5-720p-txt2video.dgl) |
 | [IndicF5](../models/indicf5.md) | [Tamil speech from a reference clip](indicf5/indicf5-tamil-speech.dgl) |
+| [Indic Parler-TTS](../models/indic_parler_tts.md) | [Tamil speech in described voices](indic_parler_tts/indic-parler-tts-tamil-voices.dgl) |
 | [Kandinsky 6](../models/kandinsky6.md) | [Lite distill text to video](kandinsky6/kandinsky6-lite-distill-txt2video.dgl) · [Lite distill image to video](kandinsky6/kandinsky6-lite-distill-img2video.dgl) · [Lite text to video with CFG](kandinsky6/kandinsky6-lite-txt2video.dgl) |
 | [Kandinsky 6 VSR](../models/kandinsky6_vsr.md) | [Upscale a video](kandinsky6/kandinsky6-vsr-upscale.dgl) |
 | [LingBot-Video](../models/lingbot_video.md) | [Dens 1.3B text to video](lingbot_video/lingbot-video-dens-1-3b-txt2video.dgl) |

@@ -677,10 +677,24 @@ namespace sd::dgl {
                 {Kind::Tensor}, speech_generate);
             registry["tts::vocos_features"] = make_operation({model, mel, vocab}, {Kind::Tensor}, speech_vocos_features);
             registry["tts::vocode"]         = make_operation({model, mel, vocab}, audio_signature(), speech_vocode);
-            registry["tts::speak"]          = make_operation(
-                {model, text, required("ref_audio", Kind::Dict), required("ref_text", Kind::String), steps, cfg, sway,
-                 number("speed", 0.25, 4, 1.0), seed, optional("postprocess", Kind::Boolean, true), vocab},
+            const auto description = required("description", Kind::String);
+            const auto temperature = number("temperature", 0, 5, 1.0);
+            const auto top_k       = integer("top_k", 0, 1088, 50);
+            const auto greedy      = optional("greedy", Kind::Boolean, false);
+            const auto max_steps   = integer("max_steps", 2, 2610, 2610);
+            registry["tts::speak"] = make_operation(
+                {model, text, optional("ref_audio", Kind::Dict), optional("ref_text", Kind::String, ""), optional("description", Kind::String, ""),
+                 steps, cfg, sway, number("speed", 0.25, 4, 1.0), seed, temperature, top_k, greedy, max_steps,
+                 optional("postprocess", Kind::Boolean, true), vocab},
                 audio_signature(), speech_speak);
+            registry["tts::describe"]      = make_operation({model, description, vocab}, {Kind::Tensor}, speech_describe);
+            registry["tts::prompt_embed"]  = make_operation({model, text, vocab}, {Kind::Tensor}, speech_prompt_embed);
+            registry["tts::parler_logits"] = make_operation(
+                {model, description, text, optional("codes", Kind::Tensor), vocab}, {Kind::Tensor}, speech_parler_logits);
+            registry["tts::codes"] = make_operation(
+                {model, description, text, seed, temperature, top_k, greedy, max_steps, vocab}, {Kind::Tensor}, speech_codes);
+            registry["tts::dac_latent"] = make_operation({model, required("codes", Kind::Tensor), vocab}, {Kind::Tensor}, speech_dac_latent);
+            registry["tts::dac_decode"] = make_operation({model, required("codes", Kind::Tensor), vocab}, audio_signature(), speech_dac_decode);
         }
         registry["audio_vae_decode"] = make_operation(
             {required("vae", Kind::AudioVAE), required("latent", Kind::Tensor)}, audio_signature(), audio_vae_decode);

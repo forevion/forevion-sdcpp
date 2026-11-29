@@ -9,8 +9,11 @@
 #include "core/util.h"
 #include "dgl/models/component_sources.h"
 #include "dgl/run_events.h"
+#include "model/tts/indic_parler.hpp"
 #include "model/tts/indicf5.hpp"
 #include "runtime/audio_processing.h"
+#include "tokenizers/hf_tokenizer.h"
+#include "tokenizers/t5_unigram_tokenizer.h"
 
 namespace sd::dgl::models {
     namespace {
@@ -154,8 +157,13 @@ namespace sd::dgl::models {
         const auto path = params.path;
         if (!runtime_.init(std::move(params), load_component_catalog<ModelComponent::SpeechModel>))
             return false;
-        // The vocabulary ships beside the checkpoint (checkpoints/vocab.txt in the IndicF5 repository).
         const auto dir = std::filesystem::u8path(path).parent_path();
+        if (is_parler()) {
+            if (std::filesystem::exists(dir / "tokenizer.json"))
+                load_vocab((dir / "tokenizer.json").u8string());
+            return true;
+        }
+        // The vocabulary ships beside the checkpoint (checkpoints/vocab.txt in the IndicF5 repository).
         for (const auto& candidate : {dir / "vocab.txt", dir / "checkpoints" / "vocab.txt"})
             if (std::filesystem::exists(candidate)) {
                 load_vocab(candidate.u8string());
@@ -164,7 +172,18 @@ namespace sd::dgl::models {
         return true;
     }
 
+    bool SpeechModel::is_parler() const { return runtime_.version == VERSION_INDIC_PARLER; }
+
+    int SpeechModel::output_rate() const { return is_parler() ? IndicParler::SAMPLE_RATE : sample_rate; }
+
     void SpeechModel::load_vocab(const std::string& path) {
+        if (is_parler()) {
+            auto tokenizer = std::make_shared<HFTokenizer>(path);
+            if (parler_)
+                tokenizer->validate_vocab_size(parler_->config.prompt_rows);
+            prompt_tokenizer_ = std::move(tokenizer);
+            return;
+        }
         auto vocab = std::make_shared<IndicF5::Vocab>();
         if (!vocab->load(path))
             throw std::runtime_error("cannot read the IndicF5 vocabulary '" + path + "'");
@@ -175,6 +194,11 @@ namespace sd::dgl::models {
     }
 
     bool SpeechModel::build_runners() {
+        if (is_parler()) {
+            parler_ = std::make_shared<IndicParler::IndicParlerRunner>(runtime_.backend_for(), model_weights->loader().get_tensor_storage_map(), model_weights);
+            runtime_.configure_runner(*parler_);
+            return runtime_.register_runner_params(runtime_.component, parler_);
+        }
         runner_ = std::make_shared<IndicF5::IndicF5Runner>(runtime_.backend_for(), model_weights->loader().get_tensor_storage_map(), model_weights);
         runtime_.configure_runner(*runner_);
         return runtime_.register_runner_params(runtime_.component, runner_);
@@ -182,11 +206,27 @@ namespace sd::dgl::models {
 
     IndicF5::IndicF5Runner& SpeechModel::runner() {
         if (!runner_)
-            throw std::runtime_error("speech model is not loaded");
+            throw std::runtime_error(is_parler() ? "this step needs an IndicF5 model; Indic Parler-TTS is loaded" : "speech model is not loaded");
         return *runner_;
     }
 
+    IndicParler::IndicParlerRunner& SpeechModel::parler() {
+        if (!parler_)
+            throw std::runtime_error(runner_ ? "this step needs an Indic Parler-TTS model; IndicF5 is loaded" : "speech model is not loaded");
+        return *parler_;
+    }
+
     std::vector<int32_t> SpeechModel::tokenize(const std::string& text) const {
+        if (is_parler()) {
+            if (!prompt_tokenizer_)
+                throw std::runtime_error("the speech model has no tokenizer: put tokenizer.json beside the checkpoint or pass vocab = \"...\"");
+            std::vector<int> ids;
+            std::string error;
+            if (!prompt_tokenizer_->encode(text, ids, nullptr, &error))
+                throw std::runtime_error("cannot tokenize the text: " + error);
+            prompt_tokenizer_->pad_tokens(ids, nullptr, nullptr, 0, ids.size() + 2, true);
+            return std::vector<int32_t>(ids.begin(), ids.end());
+        }
         if (!vocab_)
             throw std::runtime_error("the speech model has no vocabulary: put vocab.txt beside the checkpoint or pass vocab = \"...\"");
         return vocab_->encode(text);
@@ -284,9 +324,141 @@ namespace sd::dgl::models {
         return IndicF5::istft_head(runner().vocos_head(n_threads, mel));
     }
 
-    std::vector<float> SpeechModel::speak(const std::string& text, const sd::Audio& reference, const std::string& reference_text, const SpeechOptions& options) {
+    std::vector<int32_t> SpeechModel::description_tokens(const std::string& description) const {
+        if (!description_tokenizer_)
+            const_cast<SpeechModel*>(this)->description_tokenizer_ = std::make_shared<T5UniGramTokenizer>();
+        std::vector<int> ids;
+        if (!description_tokenizer_->encode(description, ids))
+            throw std::runtime_error("cannot tokenize the voice description");
+        if (ids.empty() || ids.back() != 1)
+            ids.push_back(1);
+        return std::vector<int32_t>(ids.begin(), ids.end());
+    }
+
+    Tensor<float> SpeechModel::describe(const std::string& description) {
+        if (strip(description).empty())
+            throw std::runtime_error("the voice description is empty");
+        return parler().encode(n_threads, description_tokens(description));
+    }
+
+    Tensor<float> SpeechModel::prompt_embed(const std::string& text) {
+        return parler().prompt_embed(n_threads, tokenize(text));
+    }
+
+    static sd::Tensor<int32_t> code_rows(const Tensor<float>& codes) {
+        if (codes.dim() < 2 || codes.shape()[1] != IndicParler::CODEBOOKS)
+            throw std::runtime_error("audio codes must be a [frames, 9] tensor");
+        sd::Tensor<int32_t> out({codes.shape()[0], IndicParler::CODEBOOKS});
+        for (int64_t i = 0; i < out.numel(); ++i) {
+            const float v = codes.data()[i];
+            if (!(v >= 0.f && v <= float(IndicParler::BOS)))
+                throw std::runtime_error("audio code out of range: " + std::to_string(v));
+            out.data()[i] = int32_t(v);
+        }
+        return out;
+    }
+
+    Tensor<float> SpeechModel::parler_logits(const std::string& description, const std::string& text, const Tensor<float>* follow) {
+        auto& model        = parler();
+        const auto encoder = describe(description);
+        const auto prompt  = prompt_embed(text);
+        sd::Tensor<int32_t> bos({1, IndicParler::CODEBOOKS});
+        std::fill(bos.data(), bos.data() + bos.numel(), IndicParler::BOS);
+        model.reset_cache();
+        auto logits = model.step(IndicParler::step_threads(n_threads), bos, encoder, &prompt);
+        if (follow) {
+            const auto rows = code_rows(*follow);
+            const int64_t n = rows.shape()[0];
+            for (int64_t i = 0; i < n && !logits.empty(); ++i) {
+                sd::Tensor<int32_t> one({1, IndicParler::CODEBOOKS});
+                for (int k = 0; k < IndicParler::CODEBOOKS; ++k)
+                    one.data()[k] = rows.data()[k * n + i];
+                logits = model.step(IndicParler::step_threads(n_threads), one, encoder, nullptr);
+            }
+        }
+        model.reset_cache();
+        if (logits.empty())
+            throw std::runtime_error("Parler-TTS decoder step failed");
+        return logits;
+    }
+
+    Tensor<float> SpeechModel::parler_codes(const std::string& description, const std::string& text, const SpeechOptions& options) {
+        auto& model        = parler();
+        const auto encoder = describe(description);
+        const auto prompt  = prompt_embed(text);
+        IndicParler::SampleOptions sample;
+        sample.greedy      = options.greedy;
+        sample.temperature = options.temperature;
+        sample.top_k       = options.top_k;
+        sample.seed        = uint64_t(options.seed);
+        sample.max_steps   = options.max_steps;
+        sample.on_step     = [&](int step) {
+            check_run_cancelled();
+            if (step % 25 == 0)
+                report_run_frames("speech", step, sample.max_steps);
+            return true;
+        };
+        const auto codes = IndicParler::generate_codes(model, IndicParler::step_threads(n_threads), encoder, prompt, sample);
+        model.reset_cache();
+        Tensor<float> out({codes.shape()[0], IndicParler::CODEBOOKS});
+        for (int64_t i = 0; i < out.numel(); ++i)
+            out.data()[i] = float(codes.data()[i]);
+        return out;
+    }
+
+    Tensor<float> SpeechModel::dac_latent(const Tensor<float>& codes) {
+        return parler().latent(n_threads, code_rows(codes));
+    }
+
+    std::vector<float> SpeechModel::dac_decode(const Tensor<float>& codes) {
+        const auto rows = code_rows(codes);
+        if (rows.shape()[0] == 0)
+            return {};
+        report_run_progress("vocoder");
+        return parler().decode_audio(n_threads, rows);
+    }
+
+    static std::vector<float> normalize_loudness(std::vector<float> out, int rate) {
+        out             = drop_long_silences(out, rate);
+        const double db = dbfs(out.data(), out.size());
+        if (db > -200.0) {
+            const float gain = float(std::pow(10.0, (-20.0 - db) / 20.0));
+            for (auto& s : out)
+                s = std::clamp(s * gain, -1.f, 1.f);
+        }
+        return out;
+    }
+
+    // Sentences are packed into chunks of at most 400 UTF-8 bytes (about 130 Tamil letters) so each
+    // generation stays well inside the decoder's 30 s window.
+    std::vector<float> SpeechModel::parler_speak(const std::string& text, const std::string& description, const SpeechOptions& options) {
+        if (strip(description).empty())
+            throw std::runtime_error("Indic Parler-TTS needs a voice description, for example \"A female speaker speaks clearly at a moderate pace. The recording is very clear.\"");
+        const auto chunks = chunk_text(text, 400);
+        std::vector<float> out;
+        const size_t gap = size_t(IndicParler::SAMPLE_RATE / 5);
+        for (size_t c = 0; c < chunks.size(); ++c) {
+            auto options_c = options;
+            options_c.seed = options.seed + int64_t(c);
+            auto wave      = dac_decode(parler_codes(description, chunks[c], options_c));
+            if (!out.empty() && !wave.empty())
+                out.insert(out.end(), gap, 0.f);
+            out.insert(out.end(), wave.begin(), wave.end());
+        }
+        if (out.empty())
+            throw std::runtime_error("Indic Parler-TTS produced no audio frames");
+        return options.postprocess ? normalize_loudness(std::move(out), IndicParler::SAMPLE_RATE) : out;
+    }
+
+    std::vector<float> SpeechModel::speak(const std::string& text, const sd::Audio* reference_audio, const std::string& reference_text,
+                                          const std::string& description, const SpeechOptions& options) {
         if (strip(text).empty())
             throw std::runtime_error("text to speak is empty");
+        if (is_parler())
+            return parler_speak(text, description, options);
+        if (!reference_audio)
+            throw std::runtime_error("IndicF5 needs a reference clip (ref_audio) of the voice to speak in");
+        const auto& reference = *reference_audio;
         if (strip(reference_text).empty())
             throw std::runtime_error("the reference transcript is required (the words spoken in the reference audio)");
         if (!(options.speed > 0.f))
@@ -337,15 +509,8 @@ namespace sd::dgl::models {
             }
             out.insert(out.end(), wave.begin() + std::ptrdiff_t(fade), wave.end());
         }
-        if (options.postprocess && !out.empty()) {
-            out             = drop_long_silences(out, sample_rate);
-            const double db = dbfs(out.data(), out.size());
-            if (db > -200.0) {
-                const float gain = float(std::pow(10.0, (-20.0 - db) / 20.0));
-                for (auto& s : out)
-                    s = std::clamp(s * gain, -1.f, 1.f);
-            }
-        }
+        if (options.postprocess && !out.empty())
+            out = normalize_loudness(std::move(out), sample_rate);
         return out;
     }
 }  // namespace sd::dgl::models

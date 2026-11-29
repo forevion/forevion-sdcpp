@@ -113,6 +113,7 @@ model guide.
 ## Speech
 
 - [IndicF5](indicf5.md) (text to speech, 11 Indian languages)
+- [Indic Parler-TTS](indic_parler_tts.md) (text to speech in a described voice, 21 languages)
 
 ## Image and video super-resolution
 

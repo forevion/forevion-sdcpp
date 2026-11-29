@@ -1673,6 +1673,33 @@
       ]
     },
     {
+      "id": "indic-parler-tts",
+      "name": "Indic Parler-TTS (text to speech)",
+      "group": "Speech",
+      "description": "Speech in 20 Indian languages and English, Tamil included, in a voice described in words (for example an elderly man speaking slowly in a deep voice). Flan-T5 description encoder, a 24-layer decoder over DAC codes and the 44.1 kHz DAC decoder in one fp32 file. About 20 s on a 16-core CPU for a 3 s sentence.",
+      "license": "Apache-2.0",
+      "homepage": "https://huggingface.co/ai4bharat/indic-parler-tts",
+      "gated": "https://huggingface.co/ai4bharat/indic-parler-tts",
+      "speech": true,
+      "media": [
+        "audio"
+      ],
+      "files": [
+        {
+          "path": "speech_models/indic-parler-tts/model.safetensors",
+          "url": "https://huggingface.co/ai4bharat/indic-parler-tts/resolve/main/model.safetensors",
+          "sha256": "c68daecb60f80c8f1faf0a6d2e6ddd6de8e224fb19750f3e9a33bca43c552c90",
+          "size": 3751321772
+        },
+        {
+          "path": "speech_models/indic-parler-tts/tokenizer.json",
+          "url": "https://huggingface.co/ai4bharat/indic-parler-tts/resolve/main/tokenizer.json",
+          "sha256": "8b5f3a5080f95e5333930b57181cd2a9bf387632bd7b277af5d4fea59acb58de",
+          "size": 10272460
+        }
+      ]
+    },
+    {
       "id": "lora-wan22-a14b-lightx2v-4-step-t2v",
       "name": "LightX2V 4-step (T2V) LoRA",
       "group": "LoRAs: Wan 2.2 A14B",

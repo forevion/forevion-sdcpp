@@ -178,6 +178,7 @@ struct HFTokenizer::Impl {
         std::string type, content, behavior;
         std::shared_ptr<Pattern> pattern;
         bool invert = false, prefix_space = false;
+        int strip_start = 0, strip_stop = 0;
     };
 
     struct Trie {
@@ -276,6 +277,17 @@ struct HFTokenizer::Impl {
             if (stage == "pre_tokenizer" && config.value("use_regex", true)) {
                 step.pattern = std::make_shared<Pattern>(TokenizerJSON{{"Regex", R"('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+)"}});
             }
+        } else if (stage == "pre_tokenizer" && step.type == "Metaspace") {
+            step.content      = config.value("replacement", std::string("â"));
+            const auto scheme = config.value("prepend_scheme", std::string(config.value("add_prefix_space", true) ? "always" : "never"));
+            tokenizer_require(scheme == "always" || scheme == "first" || scheme == "never", "unsupported Metaspace prepend_scheme: " + scheme);
+            tokenizer_require(!config.value("split", true) || scheme != "first", "Metaspace split with prepend_scheme first is unsupported");
+            step.prefix_space = scheme != "never";
+            step.behavior     = config.value("split", true) ? "MergedWithNext" : "";
+        } else if (stage == "decoder" && step.type == "Strip") {
+            tokenizer_require(config.value("content", std::string(" ")) == " ", "Strip decoder supports only spaces");
+            step.strip_start = config.value("start", 0);
+            step.strip_stop  = config.value("stop", 0);
         } else if (stage == "decoder" && (step.type == "ByteFallback" || step.type == "Fuse")) {
         } else {
             tokenizer_require(false, "unsupported " + stage + ": " + step.type);
@@ -327,6 +339,28 @@ struct HFTokenizer::Impl {
                     continue;
                 }
                 std::vector<std::string> split;
+                if (step.type == "Metaspace") {
+                    std::string replaced;
+                    for (char c : piece) {
+                        if (c == ' ')
+                            replaced += step.content;
+                        else
+                            replaced += c;
+                    }
+                    if (step.prefix_space && replaced.compare(0, step.content.size(), step.content) != 0)
+                        replaced.insert(0, step.content);
+                    if (step.behavior.empty()) {
+                        next.push_back(std::move(replaced));
+                    } else {
+                        size_t start = 0;
+                        for (size_t at = replaced.find(step.content, step.content.size()); at != std::string::npos; at = replaced.find(step.content, at + step.content.size())) {
+                            next.push_back(replaced.substr(start, at - start));
+                            start = at;
+                        }
+                        next.push_back(replaced.substr(start));
+                    }
+                    continue;
+                }
                 if (step.type == "Split") {
                     if (!step.pattern->split(piece, step.behavior, step.invert, split, error)) {
                         return false;
@@ -821,6 +855,15 @@ bool HFTokenizer::decode(const std::vector<int>& ids, std::string& text, std::st
                 joined += bytes;
             }
             pieces = {step.type == "ByteLevel" ? tokenizer_lossy_utf8(joined, false) : joined};
+        } else if (step.type == "Strip") {
+            for (auto& piece : pieces) {
+                int a = 0, b = 0;
+                while (a < step.strip_start && size_t(a) < piece.size() && piece[size_t(a)] == ' ')
+                    ++a;
+                while (b < step.strip_stop && size_t(a + b) < piece.size() && piece[piece.size() - 1 - size_t(b)] == ' ')
+                    ++b;
+                piece = piece.substr(size_t(a), piece.size() - size_t(a) - size_t(b));
+            }
         } else {
             std::vector<std::string> decoded;
             std::string bytes;
