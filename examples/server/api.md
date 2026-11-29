@@ -92,10 +92,10 @@ model and its defaults when the job starts.
 | Method | Endpoint | Response / behavior |
 | --- | --- | --- |
 | GET | `/sdcpp/v1/recipes` | `{recipes: [...], errors: [...]}` |
-| GET | `/sdcpp/v1/model-files` | `{files: [{id, name, category, root, relative_path}], errors: [...]}` |
+| GET | `/sdcpp/v1/model-files` | `{files: [{id, name, category, root, relative_path}], errors: [...]}`; includes LoRA files (`category: loras`) from the model roots |
 | POST | `/sdcpp/v1/models/refresh` | Rescan recipes and files; return `{errors: [...]}` |
 | GET | `/sdcpp/v1/models/status` | Current model configuration (`configured` or `empty`), recipe, components and revision |
-| GET | `/sdcpp/v1/jobs` | `{jobs: [...]}`: image and video jobs still held by the server, oldest first, without results or previews, each with a `summary` (prompt, size, frames, steps, recipe) |
+| GET | `/sdcpp/v1/jobs` | `{jobs: [...]}`: image and video jobs still held by the server, oldest first, without results or previews, each with a `summary` (prompt, size, frames, steps, recipe, and `lora` when the request had LoRAs) |
 | GET | `/sdcpp/v1/outputs` | `{outputs: [...], total, enabled}`: saved results from `--output-dir`, newest first; `offset` and `limit` query parameters page the list |
 | GET | `/sdcpp/v1/outputs/files/{file}` | A saved image or video |
 | DELETE | `/sdcpp/v1/outputs/{file}` | Delete a saved result and its sidecar |
@@ -216,6 +216,7 @@ Default-enabled features are `img2img`, `mask_image`, `lora`, `vae_tiling`,
 | `ip_adapter` | IP-Adapter image and strength |
 | `init_image`, `end_image` | Video start/end frames |
 | `control_frames`, `vace` | Video control frames and VACE strength |
+| `video_upscale` | Upscale-video task: `control_frames` are the clip to upscale and no prompt is needed (Kandinsky 6 VSR) |
 | `high_noise` | High-noise pass, MoE boundary and high-noise LoRAs |
 | `lora`, `vae_tiling` | LoRA overrides and VAE tiling |
 | `cache`, `cache_unet`, `cache_dit` | Cache panel and architecture-specific algorithms |
@@ -354,6 +355,7 @@ TAE slot.
 | `clip_vision` | `clip_vision` |
 | `llm_vision` | `text_encoders` or `clip_vision` |
 | `vae`, `audio_vae` | `vae` |
+| `latent_upscaler` | `latent_upscale_models` |
 | `tae` (legacy alias: `taesd`) | `vae` or `vae_approx` |
 | `tokenizer` | `tokenizers` |
 | `control_net` | `controlnet` |
@@ -1088,6 +1090,31 @@ Response fields:
 | `created` | `integer` |
 | `poll_url` | `string` |
 
+#### `POST /sdcpp/v1/speech`
+
+Queues an IndicF5 text-to-speech job. The checkpoint is found under `speech_models/` in the
+model folders (`GET /sdcpp/v1/speech/models` lists them). `GET /sdcpp/v1/speech/voices` lists
+the reference voices (`id`, `name`, `transcript`, `url`, `builtin`, and for built-in voices
+`language`, `gender`, `license`, `source`); `GET /sdcpp/v1/speech/voices/{id}/audio` returns a
+voice's WAV.
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `text` | string | required | Text to speak |
+| `voice` | string | none | ID of a listed voice; replaces `ref_audio` and, unless given, `ref_text` |
+| `ref_audio` | string | required without `voice` | Reference voice as a base64 WAV or a `data:audio/wav;base64,...` URL |
+| `ref_text` | string | required without `voice` | Exact transcript of the reference clip |
+| `model` | string | first found | Path or name of a listed speech model |
+| `steps` | int | 32 | Euler steps (1-256) |
+| `cfg` | number | 2 | Guidance strength (0-20) |
+| `speed` | number | 1 | Speaking rate (0.25-4) |
+| `seed` | int | 0 | Noise seed; negative picks one |
+| `postprocess` | bool | true | Drop silences over 1 s and normalize to -20 dBFS |
+
+The response is a queued job like `img_gen`. A completed job's `result` is
+`{"mime_type": "audio/wav", "b64_json": "..."}`, and the WAV is saved to the output folder with
+its JSON sidecar (`kind` `speech`, `prompt`, `ref_text`, `voice`, `seed`, `steps`, `cfg`, `speed`).
+
 #### `GET /sdcpp/v1/jobs/{id}`
 
 Returns current job status.
@@ -1559,6 +1586,10 @@ Example:
 - Images retain request order and correspond to `<Picture 1>`, `<Picture 2>`, and so on in the prompt.
 - For MiniMax-H3, non-empty `ref_images` cannot be combined with `init_image` or `end_image`. A conflicting API request fails during generation; the WebUI checks this before submission.
 - MiniMax-H3 does not support `control_frames`; leave that array empty.
+- Kandinsky 6 VSR upscales `control_frames`: send the clip at its own size and set
+  `width` to 2x, 2.25x or 4x its width (the closest of the three is used; height follows the
+  clip). The prompt is ignored, frames beyond the last `4n+1` are dropped, and the recipe
+  needs a `latent_upscaler` file. Context `model_args` `variant=5s` selects the 5s checkpoint.
 - Other video model families currently ignore `ref_images`.
 - `features_by_mode.vid_gen` does not currently advertise `ref_images`; its absence is not an indication that MiniMax-H3 reference images are unsupported.
 
@@ -1718,7 +1749,9 @@ Output format behavior:
 - when the model produces audio (it has an audio VAE) and `output_format` is not `webp`, the
   server writes `avi` so the soundtrack is kept, because WebM output is silent. When the server
   saves results (`--output-dir`), it also saves a silent `<name>-preview.webm` that browsers can
-  play; the saved item lists it as `preview_file` and `preview_url`, with `has_audio: true`
+  play and the soundtrack as `<name>-audio.wav` (16-bit PCM, cut to the clip's length); the saved
+  item lists them as `preview_file` / `preview_url` and `audio_file` / `audio_url`, with
+  `has_audio: true`. Deleting the result deletes both
 
 ### Result Payload
 

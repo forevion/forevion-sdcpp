@@ -55,6 +55,19 @@ export interface ModelFile {
     category: string;
 }
 
+export interface LoraFile {
+    name: string;
+    path: string;
+    display_path?: string;
+}
+
+// One entry of the request's structured `lora` array.
+export interface LoraEntry {
+    path: string;
+    multiplier: number;
+    is_high_noise?: boolean;
+}
+
 export interface JobProgress {
     stage: string;
     detail: string;
@@ -67,7 +80,7 @@ export interface JobProgress {
 }
 
 export interface JobSummary {
-    kind: "img_gen" | "vid_gen";
+    kind: "img_gen" | "vid_gen" | "speech";
     prompt: string;
     negative_prompt?: string;
     width: number | null;
@@ -78,6 +91,12 @@ export interface JobSummary {
     fps?: number | null;
     recipe?: string;
     models?: Record<string, string>;
+    lora?: LoraEntry[];
+    // Speech jobs: the reference transcript, speaking rate and guidance.
+    ref_text?: string;
+    voice?: string;
+    speed?: number;
+    cfg?: number;
     // Where the job ran, for example "GPU · NVIDIA L4" or "CPU".
     device?: string;
 }
@@ -101,6 +120,28 @@ export interface JobSummaryEntry extends Job {
     summary: JobSummary | null;
 }
 
+// A reference voice for Text → speech: built in, or a WAV with a .txt transcript in
+// <models>/speech_models/voices/.
+export interface SpeechVoice {
+    id: string;
+    name: string;
+    transcript: string;
+    url: string;
+    builtin: boolean;
+    file: string;
+    language?: string;
+    gender?: string;
+    license?: string;
+    source?: string;
+}
+
+// An IndicF5 checkpoint found under <models>/speech_models/.
+export interface SpeechModel {
+    path: string;
+    name: string;
+    root: string;
+}
+
 export interface OutputEntry extends JobSummary {
     file: string;
     url: string;
@@ -115,6 +156,8 @@ export interface OutputEntry extends JobSummary {
     rendered_frames?: number | null;
     preview_url?: string;
     has_audio?: boolean;
+    // WAV of the soundtrack, played with the silent preview.
+    audio_url?: string;
     // Uploaded inputs kept in the inputs folder, as URLs by request field.
     inputs?: { init_image?: string; end_image?: string; ref_images?: string[]; ref_audios?: string[]; control_frames?: string[] };
     stage_ms?: Record<string, number>;
@@ -151,6 +194,12 @@ export interface DownloadPackage {
     license?: string;
     homepage?: string;
     media?: string[];
+    // LoRA download entries: which models they fit and which file goes on which expert.
+    lora?: { for: string; models?: string[]; strength?: number; both?: string; high?: string; low?: string };
+    // Text-to-speech checkpoints are used by Create's Text → speech task, not as a recipe.
+    speech?: boolean;
+    // Gated repositories: the page where the user accepts the terms; the Studio cannot sign in to download.
+    gated?: string;
     source: string;
     overrides?: "builtin" | "online";
     installed: boolean;

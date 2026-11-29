@@ -12,8 +12,6 @@
 
 namespace fs = std::filesystem;
 
-namespace {
-
 bool decode_base64(const std::string& input, std::string& output) {
     static const std::string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     output.clear();
@@ -35,6 +33,8 @@ bool decode_base64(const std::string& input, std::string& output) {
     }
     return true;
 }
+
+namespace {
 
 std::string mime_for_extension(const std::string& extension) {
     if (extension == ".png")
@@ -184,6 +184,16 @@ json make_job_summary(const AsyncGenerationJob& job, const json& body) {
     } else {
         summary["recipe"] = "@current";
     }
+    if (auto loras = body.find("lora"); loras != body.end() && loras->is_array()) {
+        json entries = json::array();
+        for (const auto& item : *loras)
+            if (item.is_object() && item.contains("path") && item["path"].is_string())
+                entries.push_back({{"path", item["path"]},
+                                   {"multiplier", item.value("multiplier", 1.0f)},
+                                   {"is_high_noise", item.value("is_high_noise", false)}});
+        if (!entries.empty())
+            summary["lora"] = std::move(entries);
+    }
     return summary;
 }
 
@@ -260,6 +270,10 @@ void save_job_outputs(const ServerRuntime& runtime, const AsyncGenerationJob& jo
             LOG_INFO("job %s: saved %s", job.id.c_str(), (dir / name).u8string().c_str());
     };
 
+    if (job.kind == AsyncJobKind::Speech) {
+        save(base + ".wav", job.result_media_b64, meta);
+        return;
+    }
     if (job.kind == AsyncJobKind::VidGen) {
         json item           = meta;
         item["frame_count"] = job.result_frame_count;
@@ -273,6 +287,13 @@ void save_job_outputs(const ServerRuntime& runtime, const AsyncGenerationJob& jo
                 item["preview_url"]  = "/sdcpp/v1/outputs/files/" + base + "-preview.webm";
             }
             item["has_audio"] = true;
+        }
+        if (!job.result_audio_b64.empty()) {
+            std::string audio;
+            if (decode_base64(job.result_audio_b64, audio) && write_file(dir / (base + "-audio.wav"), audio)) {
+                item["audio_file"] = base + "-audio.wav";
+                item["audio_url"]  = "/sdcpp/v1/outputs/files/" + base + "-audio.wav";
+            }
         }
         if (job.vid_gen.still_frame >= 0) {
             item["rendered_frames"] = item.value("video_frames", json(nullptr));
@@ -389,6 +410,7 @@ void register_library_endpoints(httplib::Server& svr, ServerRuntime& runtime) {
         const bool removed = fs::remove(dir / name, error);
         fs::remove(dir / (fs::path(name).stem().string() + ".json"), error);
         fs::remove(dir / (fs::path(name).stem().string() + "-preview.webm"), error);
+        fs::remove(dir / (fs::path(name).stem().string() + "-audio.wav"), error);
         res.status = removed ? 200 : 404;
         res.set_content(json({{"deleted", removed}}).dump(), "application/json");
     });

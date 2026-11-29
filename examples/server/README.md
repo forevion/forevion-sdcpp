@@ -227,8 +227,8 @@ input it needs (it lists what is still missing), set the defaults and save.
 **Settings** holds:
 
 - **Folders**: the models, inputs and outputs folders (see [Choose your folders](#choose-your-folders)).
-- **Storage**: every model file with its size, the variants that use it and the free
-  disk space; files can be deleted after a confirmation.
+- **Storage**: every model file (LoRAs included) with its size, the variants that use
+  it and the free disk space; files can be deleted after a confirmation.
 - **Backup and restore**: save or load all variants and added downloads as one JSON file.
 - **Model list**: where the online model list comes from (**Released (master)**,
   **Latest (develop)**, another address, or off), refresh it, rescan the model folders,
@@ -241,8 +241,16 @@ Choose **Latest (develop)** to get such edits before they are released.
 
 The built-in list has FastWan 2.2 5B, Wan 2.2 TI2V 5B, Wan 2.2 T2V / I2V A14B, Wan 2.2 S2V
 14B, Wan 2.1 T2V 1.3B / 14B, Wan 2.1 I2V 14B (480p and 720p), Wan 2.1 FLF2V 14B, Wan 2.1
-VACE 1.3B / 14B and Kandinsky 6.0 Lite. The 14B models use Q4_K_M files (about 10 GB each)
-so they fit in 32 GB of RAM; on a CPU they take tens of minutes for a short clip.
+VACE 1.3B / 14B, Kandinsky 6.0 Lite, Lite (non-distilled) and Pro distill, and the Kandinsky 6.0
+VSR 2.0 / 5s video upscalers. The 14B models use Q4_K_M files (about 10 GB each) so they fit
+in 32 GB of RAM; on a CPU they take tens of minutes for a short clip.
+
+**LoRAs** have their own section below the models: 27 open-licence (Apache-2.0 or CC0)
+LoRAs for Wan 2.2 A14B (LightX2V 4-step and 2-step speed-ups, camera moves, effects and
+styles) and for Wan 2.2 5B / FastWan. A LoRA needs no setup: once downloaded it is
+**Ready**, and **Use** opens Create with it added to a ready variant of a model it fits,
+on the right expert for A14B high-/low-noise files. Speed-up LoRAs also need the steps
+and CFG their notes give. No Kandinsky 6 LoRAs exist yet.
 
 Downloads never create variants by themselves. Files placed by hand in the category
 folders (see [Model directories](#model-directories)) work the same way after a rescan.
@@ -257,9 +265,10 @@ folders (see [Model directories](#model-directories)) work the same way after a 
    model cannot do are dashed. Clicking one says why and lists the ready models that can
    (with a **Use** button) and the model types to download or add. The tasks are text to
    video, image to video, speech to video (lip sync), character to video (keep a person or
-   object from a picture, for example with Wan 2.1 VACE), video to video, text to image,
-   image to image, image edit, and text to audio, which no stable-diffusion.cpp model can
-   do yet.
+   object from a picture, for example with Wan 2.1 VACE), video to video, upscale video
+   (Kandinsky 6.0 VSR), text to image,
+   image to image, image edit, and text to speech (IndicF5; offered whatever model is
+   selected once its files are in `models/speech_models/`).
 3. Add the inputs the task needs under **Inputs**: a start image (optional for some
    models, required for image to video), an end frame, reference images, an audio clip
    (any format the browser can decode, sent as WAV, up to 30 s) or a control video
@@ -271,6 +280,29 @@ folders (see [Model directories](#model-directories)) work the same way after a 
 6. The result appears in the preview with **Reuse**, **Save**, **Delete** and close
    buttons, and in the **Recent** strip.
 
+#### Upscale a video
+
+With a Kandinsky 6.0 VSR variant, Create offers only **Upscale video**. Choose a clip (it
+is read at its own size, rounded down to 16 pixels and at most 1024 on the long side, up
+to 121 frames at the FPS under **More settings**) and a factor: **2x**, **2.25x** or **4x**.
+No prompt is needed. In the **Gallery**, the **Upscale** button on a video opens it in this
+task directly. At 2x the clip must be at least 256 pixels on its short side (128 at 4x).
+On a CPU a 448x256, 17-frame clip takes a few minutes; see the
+[model guide](../../docs/models/kandinsky6_vsr.md) for memory and speed.
+
+#### Text to speech
+
+With IndicF5 in `models/speech_models/<folder>/` (`model.safetensors` and `vocab.txt`), Create
+offers **Text → speech**. Pick a **Voice**: the built-in Tamil female and male voices (Google
+FLEURS, CC-BY-4.0, in `voices/` next to `sd-server`), your own clips in
+`models/speech_models/voices/` (a WAV plus a `.txt` transcript of the same name), or **My own
+clip…** to upload a clip (3–12 s of one speaker; longer clips are cut at 15 s) and type its exact
+transcript. Type the text to speak and set **Speed** if needed.
+Steps, CFG and seed are under **Advanced**. The result is a 24 kHz WAV that plays in Create and
+the **Gallery**. Clone only voices you have permission to use. The IndicF5 repository is gated,
+so the **Models** page links to it instead of downloading; see the
+[model guide](../../docs/models/indicf5.md).
+
 The inputs of each job are kept in the inputs folder (one file per distinct image or
 clip), and **Reuse** puts them back into the form together with the prompt and settings.
 
@@ -278,20 +310,34 @@ clip), and **Reuse** puts them back into the form together with the prompt and s
 bash, depending on the server's model folder), the JSON request for
 `/sdcpp/v1/vid_gen` or `img_gen` (images left out) and a `curl` line to send it.
 
+**LoRAs** (folded, shown when the model's recipe allows LoRAs) adds one or more LoRA
+files from the `loras/` (or `Lora/`) folder of the model folders, each with a
+**Strength** slider. Models with separate high-noise and low-noise experts (Wan 2.2
+A14B) also choose which expert a LoRA changes: **Both**, **High noise** or **Low noise**.
+A note warns when a LoRA's file name points at another model family (for example a
+Wan 14B LoRA on Wan 2.2 5B). **Add LoRA from a link** downloads a LoRA file from a
+link into `loras/`. LoRA choices are kept per model, are saved with each result
+(`lora` in the sidecar), are put back by **Reuse** and are listed in the Gallery
+details. The `sd-cli` command adds them as `<lora:file:strength>` prompt tags with
+`--lora-model-dir`.
+
 **Advanced** holds the negative prompt, steps, CFG, FPS and a fixed seed; empty fields
 use the model's defaults. **New** clears the prompt, the inputs, these overrides and
 the preview.
 
 Models that make sound (they have an audio VAE) are saved as AVI with the soundtrack,
-because WebM output is silent. The server also saves a silent WebM preview for the
-browser; the saved AVI keeps the sound. Results with sound show a ♪ badge.
+because WebM output is silent. Browsers cannot play AVI, so the server also saves a
+silent WebM preview and the soundtrack as a WAV file. The viewer plays the WAV in step
+with the preview: click **♪ Sound off** on the video to turn the sound on (the choice is
+remembered). Results saved before this change only have the sound in the AVI. Gallery
+thumbnails with sound show a ♪ badge.
+Kandinsky 6 makes sound when its variant has the MMAudio audio VAE (the catalog packages
+download it; add it to older variants with **Edit**) and offers **Image → video**.
 
 The **Gallery** lists every saved result with search and Video/Image filters. Its
 prompt bar at the bottom starts a text-to-video or text-to-image job with the current
 Create settings, and running jobs show as placeholder tiles. Click a tile to view it
 full size with its settings, reuse them, save the file or delete it.
-
-The new UI does not yet offer LoRAs. Use the native API or DGL scripts for those.
 
 ### Server log
 
@@ -756,7 +802,7 @@ four pages and a queue drawer:
 
 | Page | What it does |
 | --- | --- |
-| Create | Pick a ready model, type a prompt, choose Video or Image, shape, size and length; Advanced holds steps, CFG, FPS, seed and the negative prompt |
+| Create | Pick a ready model, type a prompt, choose Video or Image, shape, size and length; LoRAs adds LoRA files with a strength each; Advanced holds steps, CFG, FPS, seed and the negative prompt |
 | Gallery | Saved results with a prompt bar at the bottom; open an item to reuse its settings, save or delete it |
 | Models | Download packages with progress, speed, cancel and resume |
 | Scripts | DGL script editor |
@@ -775,8 +821,8 @@ to the server in `SDCPP_SERVER` (default `http://127.0.0.1:1234`).
 ### Saved results
 
 Finished image and video jobs are written to `--output-dir` (default `outputs`), each file
-with a `.json` sidecar holding the prompt, settings, seed, stage timings and the URLs of
-the job's saved inputs. The Gallery reads this folder. `--output-dir none` turns saving off.
+with a `.json` sidecar holding the prompt, settings, seed, LoRAs, stage timings and the
+URLs of the job's saved inputs. The Gallery reads this folder. `--output-dir none` turns saving off.
 
 `--input-dir` keeps the uploaded start and end images, reference images, audio and control
 frames of each job, named by their content so a picture used twice is stored once
@@ -786,6 +832,9 @@ frames of each job, named by their content so a picture used twice is stored onc
 and `catalog_url`. When it names three existing folders they replace `--model-dir`,
 `--input-dir` and `--output-dir`; until then the Web UI asks for the folders first. The
 Web UI writes this file; the launchers pass `studio-settings.json` next to themselves.
+Without `--settings-file` and `--model-dir` (for example when `sd-server` is started by a
+double-click), the server uses `studio-settings.json` next to its executable, so the Web UI
+still asks for the folders and saves them. `--settings-file none` turns this off.
 
 ### Model downloads
 
@@ -806,6 +855,10 @@ and optional SHA-256, and optionally:
 - `convert`: files fetched to a staging folder and packed into one GGUF. `types` lists the
   output types in order of preference with an optional `min_ram_gb`; the first type the
   machine has enough RAM for is used. `{type}` in `output` is replaced by that type.
+- `lora`: marks a LoRA download (shown in the LoRAs section, ready without setup):
+  `for` names the model, `models` lists the catalog ids it fits, `strength` is the default,
+  and `both`, `high` and `low` name the file for both experts or for the Wan 2.2 A14B
+  high-/low-noise expert.
 - `guide`: the setup guide used by **Set up** on the Models page. `inputs` maps input types
   (`diffusion_model`, `t5xxl`, `llm`, `clip_l`, `vae`, `tae`, ...) to files, `alternatives`
   lists optional swaps, `settings` holds the config defaults and rules (`defaults`,

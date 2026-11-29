@@ -5,6 +5,8 @@ import type {
     CustomModelRequest,
     ModelSlotDef,
     PackageDefinition,
+    SpeechModel,
+    SpeechVoice,
     StorageInfo,
     DglJob,
     DownloadCatalog,
@@ -15,6 +17,7 @@ import type {
     Recipe,
     FolderListing,
     FolderSettings,
+    LoraFile,
     SystemInfo,
 } from "./types";
 
@@ -42,7 +45,9 @@ export const api = {
     recipes: () => fetchJson<{ recipes: Recipe[]; errors: CatalogError[] }>("/sdcpp/v1/recipes"),
     files: () => fetchJson<{ files: ModelFile[]; errors: CatalogError[] }>("/sdcpp/v1/model-files"),
     refreshModels: () => fetchJson<{ errors: CatalogError[] }>("/sdcpp/v1/models/refresh", post()),
-    submit: (kind: "img_gen" | "vid_gen", body: unknown) => fetchJson<Job>(`/sdcpp/v1/${kind}`, post(body)),
+    submit: (kind: "img_gen" | "vid_gen" | "speech", body: unknown) => fetchJson<Job>(`/sdcpp/v1/${kind}`, post(body)),
+    speechVoices: () => fetchJson<{ voices: SpeechVoice[] }>("/sdcpp/v1/speech/voices", { cache: "no-store" }),
+    speechModels: () => fetchJson<{ models: SpeechModel[] }>("/sdcpp/v1/speech/models", { cache: "no-store" }),
     job: (id: string) => fetchJson<Job>(`/sdcpp/v1/jobs/${id}`, { cache: "no-store" }),
     jobs: () => fetchJson<{ jobs: JobSummaryEntry[] }>("/sdcpp/v1/jobs", { cache: "no-store" }),
     cancelJob: (id: string) => fetchJson<Job>(`/sdcpp/v1/jobs/${id}/cancel`, post()),
@@ -71,6 +76,7 @@ export const api = {
     saveRecipe: (recipe: Record<string, unknown>) =>
         fetchJson<{ saved: boolean; errors: CatalogError[] }>(`/sdcpp/v1/recipes/${recipe.id}`, { ...post(recipe), method: "PUT" }),
     deleteRecipe: (id: string) => fetchJson<unknown>(`/sdcpp/v1/recipes/${id}`, { method: "DELETE" }),
+    loras: () => fetchJson<LoraFile[]>("/sdapi/v1/loras", { cache: "no-store" }),
     capabilities: () => fetchJson<{ samplers: string[]; schedulers: string[] }>("/sdcpp/v1/capabilities"),
 };
 

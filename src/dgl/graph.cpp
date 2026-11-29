@@ -217,7 +217,7 @@ namespace sd::dgl {
         } else if (name == "image::load") {
             result.tensor_rank   = 3;
             result.tensor_scalar = Kind::Integer;
-        } else if (name == "audio::load" || name == "audio_vae_decode") {
+        } else if (name == "audio::load" || name == "audio_vae_decode" || name == "tts::vocode" || name == "tts::speak") {
             result.fields.at("samples").tensor_rank   = 2;
             result.fields.at("samples").tensor_scalar = Kind::Number;
         } else if (name == "video::load") {

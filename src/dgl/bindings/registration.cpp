@@ -11,6 +11,8 @@
 #include "dgl/bindings/detailer.h"
 #include "dgl/bindings/detections.h"
 #include "dgl/bindings/image.h"
+#include "dgl/bindings/kandinsky6_vsr.h"
+#include "dgl/bindings/speech.h"
 #include "dgl/bindings/latents.h"
 #include "dgl/bindings/lora.h"
 #include "dgl/bindings/media.h"
@@ -444,12 +446,13 @@ namespace sd::dgl {
         registry["load_vision_encoder"]  = component_loader<models::VisionEncoder>(family, load_vision_encoder);
         registry["load_audio_encoder"]   = component_loader<models::AudioEncoder>(family, load_audio_encoder);
         registry["load_audio_vae"]       = component_loader<models::AudioVAE>(family, load_audio_vae, {family_from});
+        registry["tts::load"]            = component_loader<models::SpeechModel>(family, load_speech_model);
         registry["ip_adapter::load"]     = component_loader<models::IPAdapter>(family, load_ip_adapter);
         registry["photomaker::load"]     = component_loader<models::PhotoMaker>(family, load_photomaker);
         registry["pulid::load"]          = component_loader<models::PuLID>(family, load_pulid);
         registry["animatediff::load"]    = component_loader<models::AnimateDiff>(family, load_animatediff);
         registry["load_latent_upscaler"] = component_loader<models::LatentUpscaler>(
-            choice("family", {"auto", "ltxav", "minimax_h3"}, "auto"), load_latent_upscaler);
+            choice("family", {"auto", "ltxav", "minimax_h3", "kandinsky6_vsr", "kandinsky6_vsr_5s"}, "auto"), load_latent_upscaler);
         registry["pulid::load_embedding"] = make_operation(
             {required("path", Kind::String)}, {Kind::Tensor}, execute_load_pulid_embedding);
         registry["photomaker::encode_images"] = make_operation(
@@ -654,11 +657,52 @@ namespace sd::dgl {
             {Kind::Tensor}, upscale_latent);
         registry["audio_vae_encode"] = make_operation(
             {required("vae", Kind::AudioVAE), required("samples", Kind::Tensor), integer("sample_rate", 1000, 384000)}, {Kind::Tensor}, audio_vae_encode);
+        {
+            const auto model   = required("model", Kind::SpeechModel);
+            const auto vocab   = optional("vocab", Kind::String, "");
+            const auto steps   = integer("steps", 1, 256, 32);
+            const auto cfg     = number("cfg", 0, 20, 2.0);
+            const auto sway    = number("sway", -1, 1, -1.0);
+            const auto seed    = integer("seed", 0, INT64_MAX, 0);
+            const auto noise   = optional("noise", Kind::Tensor);
+            const auto mel     = required("mel", Kind::Tensor);
+            const auto text    = required("text", Kind::String);
+            const auto frames  = integer("frames", 2, 4096);
+            registry["tts::mel"]        = make_operation({model, required("audio", Kind::Dict), vocab}, {Kind::Tensor}, speech_mel);
+            registry["tts::text_embed"] = make_operation({model, text, frames, optional("drop", Kind::Boolean, false), vocab}, {Kind::Tensor}, speech_text_embed);
+            registry["tts::predict"]    = make_operation(
+                {model, required("x", Kind::Tensor), required("cond", Kind::Tensor), text, number("t", 0, 1), vocab}, {Kind::Tensor}, speech_predict);
+            registry["tts::generate"] = make_operation(
+                {model, text, required("ref_mel", Kind::Tensor), integer("ref_samples", 1, INT64_MAX), frames, steps, cfg, sway, seed, noise, vocab},
+                {Kind::Tensor}, speech_generate);
+            registry["tts::vocos_features"] = make_operation({model, mel, vocab}, {Kind::Tensor}, speech_vocos_features);
+            registry["tts::vocode"]         = make_operation({model, mel, vocab}, audio_signature(), speech_vocode);
+            registry["tts::speak"]          = make_operation(
+                {model, text, required("ref_audio", Kind::Dict), required("ref_text", Kind::String), steps, cfg, sway,
+                 number("speed", 0.25, 4, 1.0), seed, optional("postprocess", Kind::Boolean, true), vocab},
+                audio_signature(), speech_speak);
+        }
         registry["audio_vae_decode"] = make_operation(
             {required("vae", Kind::AudioVAE), required("latent", Kind::Tensor)}, audio_signature(), audio_vae_decode);
     }
 
     static void register_video_restoration_operations(Registry& registry) {
+        registry["kandinsky6_vsr::plan"] = make_operation(
+            {integer("width", 1, 16384), integer("height", 1, 16384), number("scale", 2, 4, 2.25), number("min_overlap", 0, 0.95, 0.2)},
+            {
+                {Kind::Dict},
+                {
+                    {"width", {Kind::Integer}},
+                    {"height", {Kind::Integer}},
+                    {"factor", {Kind::Integer}},
+                    {"tile_width", {Kind::Integer}},
+                    {"tile_height", {Kind::Integer}},
+                    {"tiles", {{Kind::List, Kind::Dict}, {{"x", {Kind::Integer}}, {"y", {Kind::Integer}}}}},
+                },
+            },
+            kandinsky6_vsr_plan);
+        registry["kandinsky6_vsr::blend"] = make_operation(
+            {list_argument("tiles", Kind::Tensor), required("plan", Kind::Dict)}, {Kind::Tensor}, kandinsky6_vsr_blend);
         registry["seedvr2::positive_embedding"] = make_operation(
             {required("dit", Kind::Denoiser)}, {Kind::Tensor}, seedvr2_positive_embedding);
         registry["relayvsr::positive_embedding"] = make_operation(

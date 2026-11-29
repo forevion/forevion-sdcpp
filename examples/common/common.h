@@ -22,7 +22,7 @@ std::string argv_to_utf8(int index, const char** argv);
 #define BOOL_STR(b) ((b) ? "true" : "false")
 
 extern const char* const modes_str[];
-#define SD_ALL_MODES_STR "img_gen, vid_gen, convert, upscale, metadata, dgl"
+#define SD_ALL_MODES_STR "img_gen, vid_gen, convert, upscale, metadata, dgl, speech"
 
 enum SDMode {
     IMG_GEN,
@@ -31,6 +31,7 @@ enum SDMode {
     UPSCALE,
     METADATA,
     DGL,
+    SPEECH,
     MODE_COUNT
 };
 
@@ -141,6 +142,7 @@ struct SDContextParams {
     std::string audio_vae_path;
     std::string audio_encoder_path;
     std::string taesd_path;
+    std::string latent_upscaler_path;
     std::string esrgan_path;
     std::string control_net_path;
     std::string ip_adapter_path;

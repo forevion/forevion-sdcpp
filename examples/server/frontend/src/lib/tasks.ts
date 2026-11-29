@@ -2,7 +2,7 @@ import type { Recipe } from "./types";
 
 // What the user wants to make. Each task needs certain inputs and is offered only when the
 // chosen model declares the matching recipe feature.
-export type TaskId = "t2i" | "i2i" | "edit" | "t2v" | "i2v" | "s2v" | "r2v" | "v2v" | "t2a";
+export type TaskId = "t2i" | "i2i" | "edit" | "t2v" | "i2v" | "s2v" | "r2v" | "v2v" | "upscale" | "t2a";
 
 export interface TaskDef {
     id: TaskId;
@@ -17,15 +17,16 @@ export const TASKS: TaskDef[] = [
     { id: "s2v", label: "Speech → video", hint: "Lip sync: a portrait talks along to an audio clip.", output: "video" },
     { id: "r2v", label: "Character → video", hint: "Keep a person, character or object from reference pictures (and a voice from audio).", output: "video" },
     { id: "v2v", label: "Video → video", hint: "Follow the motion of a control video.", output: "video" },
+    { id: "upscale", label: "Upscale video", hint: "Make a clip larger and sharper (2×, 2.25× or 4×). No prompt needed.", output: "video" },
     { id: "t2i", label: "Text → image", hint: "Describe a picture.", output: "image" },
     { id: "i2i", label: "Image → image", hint: "Redraw a picture; strength sets how much changes.", output: "image" },
     { id: "edit", label: "Edit image", hint: "Change pictures with an instruction, using them as references.", output: "image" },
-    { id: "t2a", label: "Text → audio", hint: "Speech, music or sound from a description.", output: "audio" },
+    { id: "t2a", label: "Text → speech", hint: "Read text aloud in the voice of a short reference clip (IndicF5: 11 Indian languages, Tamil included).", output: "audio" },
 ];
 
 // Shown when no model can do a task at all.
 export const TASK_NOT_IN_SDCPP: Partial<Record<TaskId, string>> = {
-    t2a: "stable-diffusion.cpp has no audio-only model yet. Models with an audio decoder (LTX 2.3 / 2.5, MiniMax and HyperFlow H3) make a video with its soundtrack instead; pick Text → video with one of them.",
+    t2a: "Text → speech needs IndicF5. Get it on Models (accept its terms on Hugging Face first), or put model.safetensors and vocab.txt in models/speech_models/indicf5/.",
 };
 
 export function isVideoRecipe(recipe: Recipe | undefined) {
@@ -38,6 +39,8 @@ export function availableTasks(recipe: Recipe | undefined): TaskDef[] {
     const f = recipe.effective_features || {};
     const video = isVideoRecipe(recipe);
     const ids: TaskId[] = [];
+    // Video upscalers only refine an existing clip.
+    if (f.video_upscale) return TASKS.filter((t) => t.id === "upscale");
     if (video) {
         ids.push("t2v");
         if (f.init_image && !f.vace) ids.push("i2v");
@@ -70,6 +73,7 @@ export function capabilityBadges(recipe: Recipe | undefined, extra?: { features?
     if (features.has("init_image") && video) badges.push("Image→video");
     if (features.has("end_image")) badges.push("Start/end frames");
     if (features.has("ref_audios")) badges.push("Lip sync");
+    if (features.has("video_upscale")) return ["Video", "Upscale"];
     if (features.has("control_frames")) badges.push("Video→video");
     if (features.has("ref_images")) badges.push(video ? "References" : "Editing");
     if (!video && !features.has("ref_images") && recipe && recipe.effective_features?.img2img !== false) badges.push("Image→image");

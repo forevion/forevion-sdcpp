@@ -61,12 +61,19 @@ function variantInfo(recipe: Recipe) {
             </div>
             <span class="spacer" />
             <button v-if="card.state === 'downloading'" class="btn-secondary" type="button" @click="stopDownload(pkg!)"><Icon name="stop" :size="16" />Stop download</button>
+            <a v-else-if="pkg?.gated && (card.state === 'not-downloaded' || card.state === 'partial')" class="btn" :href="pkg.gated" target="_blank" rel="noopener noreferrer">
+                <Icon name="download" :size="16" />Get on Hugging Face
+            </a>
             <button v-else-if="card.state === 'not-downloaded' || card.state === 'partial'" class="btn" type="button" :disabled="busy[`download:${pkg!.id}`]" @click="startDownload(pkg!)">
                 <span v-if="busy[`download:${pkg!.id}`]" class="spin" /><Icon v-else name="download" :size="16" />{{ card.state === "partial" ? "Resume" : "Download" }} {{ formatBytes(pkg!.missing_bytes) }}
             </button>
             <button v-else-if="card.state === 'needs-setup'" class="btn" type="button" @click="emit('setup')"><Icon name="settings" :size="16" />Set up</button>
             <button v-else-if="card.state === 'ready'" class="btn" type="button" @click="useModel(card)"><Icon name="play" :size="16" />Use</button>
         </header>
+        <p v-if="pkg?.gated && !pkg.installed" class="status-message">
+            This model is gated. Sign in on Hugging Face, accept its terms, download the files listed below yourself and put them in your models folder under
+            <span class="mono">{{ pkg.components.map((c) => c.path).join(", ") }}</span>. The Studio cannot sign in to Hugging Face for you.
+        </p>
 
         <nav class="segmented tabs" role="tablist" aria-label="Model sections">
             <button type="button" role="tab" :aria-pressed="section === 'about'" @click="section = 'about'">About</button>

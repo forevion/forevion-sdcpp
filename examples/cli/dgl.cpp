@@ -102,6 +102,15 @@ int DGLModeParams::run(const SDContextParams& options, bool embed_metadata) cons
             std::cout << "DGL syntax and types are valid. Models were not loaded.\n";
             return 0;
         }
+        return run_source(options, source, embed_metadata);
+    } catch (const std::exception& error) {
+        LOG_ERROR("%s", error.what());
+        return 1;
+    }
+}
+
+int DGLModeParams::run_source(const SDContextParams& options, const std::string& source, bool embed_metadata) const {
+    try {
         if (!options.register_rpc_devices())
             return 1;
         auto* raw_context = run_once.value_or(true) ? sd_dgl_ctx_create_once() : sd_dgl_ctx_create();

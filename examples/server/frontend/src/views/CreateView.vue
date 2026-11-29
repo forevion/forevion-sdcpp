@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
+import AddModelDialog from "../components/AddModelDialog.vue";
 import CommandDialog from "../components/CommandDialog.vue";
 import Icon from "../components/Icon.vue";
 import AudioInput from "../components/AudioInput.vue";
@@ -12,6 +13,14 @@ import { categoryLabel } from "../lib/categories";
 import { confirmDanger } from "../lib/confirm";
 import {
     activeJobs,
+    addLora,
+    currentLoras,
+    loadDownloads,
+    loraFamilyWarning,
+    loraInstalled,
+    loraSupport,
+    removeLora,
+    startPolling,
     cancel,
     chooseFile,
     currentRecipe,
@@ -31,13 +40,15 @@ import {
     recipeIsVideo,
     remainingSeconds,
     resetFileChoices,
+    selectedVoice,
     reuse,
     selectedFiles,
     stageLabels,
     state,
     submit,
+    UPSCALE_MAX_SIDE,
 } from "../lib/store";
-import type { Aspect } from "../lib/store";
+import type { Aspect, LoraStage } from "../lib/store";
 import { availableTasks, TASK_NOT_IN_SDCPP, TASKS } from "../lib/tasks";
 import type { TaskDef, TaskId } from "../lib/tasks";
 import type { OutputEntry, Recipe } from "../lib/types";
@@ -50,13 +61,48 @@ const submitting = ref(false);
 const savingPreset = ref<Recipe | null>(null);
 const filesOpen = ref(false);
 const showCommand = ref(false);
+const addingLora = ref(false);
+
+const loraChoices = computed(() => {
+    const chosen = new Set(currentLoras.value.map((l) => l.path));
+    return state.loras.filter((l) => !chosen.has(l.path)).sort((a, b) => (a.display_path || a.path).localeCompare(b.display_path || b.path));
+});
+const loraStages: { id: LoraStage; label: string }[] = [
+    { id: "both", label: "Both" },
+    { id: "high", label: "High noise" },
+    { id: "low", label: "Low noise" },
+];
+
+function loraName(path: string) {
+    const file = state.loras.find((l) => l.path === path);
+    return file?.display_path || file?.name || path;
+}
+
+function onLoraPick(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    addLora(select.value);
+    select.value = "";
+}
+
+function onLoraAdded() {
+    loadDownloads();
+    startPolling();
+}
 
 const startImages = computed(() => (state.inputs.startImage ? [{ name: state.inputs.startName, data: state.inputs.startImage }] : []));
 const endImages = computed(() => (state.inputs.endImage ? [{ name: state.inputs.endName, data: state.inputs.endImage }] : []));
 const hasInputs = computed(() => {
     const s = inputSupport.value;
-    return s.startFrame || s.endFrame || s.refImages || s.audio || s.control || s.strength;
+    return s.startFrame || s.endFrame || s.refImages || s.audio || s.speech || s.control || s.upscale || s.strength;
 });
+const upscaling = computed(() => currentTask.value?.id === "upscale");
+const speaking = computed(() => currentTask.value?.id === "t2a");
+const upscaleFactors = [2, 2.25, 4];
+const upscaleFrameLimit = computed(() => currentRecipe.value?.video_constraints?.max_frames ?? 121);
+
+function setUpscale(video: { name: string; frames: string[]; width?: number; height?: number } | null) {
+    state.inputs.upscale = video && video.width && video.height ? { name: video.name, frames: video.frames, width: video.width, height: video.height } : null;
+}
 
 function setEnd(image: { name: string; data: string }) {
     state.inputs.endImage = image.data;
@@ -201,7 +247,7 @@ watch(
 );
 
 async function generate() {
-    if (!form.prompt.trim() || submitting.value) return;
+    if ((!form.prompt.trim() && !upscaling.value) || submitting.value) return;
     submitting.value = true;
     try {
         await submit();
@@ -312,7 +358,7 @@ function resetAdvanced() {
                     <small v-else class="faint">{{ currentTask?.hint }}<template v-if="inputSupport.sound"> This model also makes sound.</template></small>
                 </div>
 
-                <details class="files-box" :open="filesOpen || missingFiles.length > 0" @toggle="onFilesToggle">
+                <details v-if="!speaking" class="files-box" :open="filesOpen || missingFiles.length > 0" @toggle="onFilesToggle">
                     <summary>
                         Model files
                         <span v-if="missingFiles.length" class="chip chip--danger">{{ missingFiles.length }} missing</span>
@@ -340,13 +386,13 @@ function resetAdvanced() {
                     </div>
                 </details>
 
-                <label class="field">
-                    <span>Prompt</span>
+                <label v-if="!upscaling" class="field">
+                    <span>{{ speaking ? "Text to speak" : "Prompt" }}</span>
                     <textarea
                         v-model="form.prompt"
                         class="input"
                         rows="5"
-                        placeholder="A red fox trotting through fresh snow at sunrise, soft golden light, cinematic"
+                        :placeholder="speaking ? 'வணக்கம்! இன்று வானிலை மிகவும் அழகாக இருக்கிறது.' : 'A red fox trotting through fresh snow at sunrise, soft golden light, cinematic'"
                     />
                 </label>
 
@@ -366,17 +412,58 @@ function resetAdvanced() {
                             <span>{{ currentTask?.id === "edit" ? "Images to edit" : "Reference images" }} <em class="faint">{{ currentTask?.id === "edit" ? "describe the change in the prompt" : "refer to them as Picture 1, Picture 2 … in the prompt" }}</em></span>
                             <ImageInput :images="state.inputs.refImages" multiple :max="4" @add="state.inputs.refImages.push($event)" @remove="state.inputs.refImages.splice($event, 1)" />
                         </div>
+                        <div v-if="inputSupport.speech" class="field">
+                            <span>Voice</span>
+                            <select v-model="form.speechVoice" class="input" aria-label="Voice">
+                                <option v-for="v in state.speechVoices" :key="v.id" :value="v.id">{{ v.name }}</option>
+                                <option value="">My own clip…</option>
+                            </select>
+                            <template v-if="selectedVoice">
+                                <audio :key="selectedVoice.url" :src="selectedVoice.url" controls preload="none" class="voice-preview" />
+                                <small class="faint">“{{ selectedVoice.transcript }}”<template v-if="selectedVoice.source"> · {{ selectedVoice.source }}, {{ selectedVoice.license }}</template></small>
+                            </template>
+                        </div>
                         <div v-if="inputSupport.audio" class="field">
-                            <span>{{ currentTask?.id === "s2v" ? "Speech" : "Reference audio" }} <em :class="currentTask?.id === 's2v' ? 'req' : 'faint'">{{ currentTask?.id === "s2v" ? "required" : "optional" }}</em></span>
+                            <span>{{ currentTask?.id === "s2v" ? "Speech" : speaking ? "Reference voice" : "Reference audio" }} <em :class="currentTask?.id === 's2v' || speaking ? 'req' : 'faint'">{{ currentTask?.id === "s2v" || speaking ? "required" : "optional" }}</em></span>
                             <AudioInput :audio="state.inputs.audio" @set="state.inputs.audio = $event" />
                             <small v-if="currentTask?.id === 's2v' && state.inputs.audio && plan.seconds < state.inputs.audio.seconds" class="faint">
                                 The clip is {{ plan.seconds.toFixed(1) }} s; set Length to {{ state.inputs.audio.seconds.toFixed(1) }} s to cover all of the speech.
                             </small>
                         </div>
+                        <template v-if="inputSupport.speech">
+                            <small v-if="!selectedVoice" class="faint">A clean 3–12 s clip of one speaker; longer clips are cut at 15 s. Clone only voices you have permission to use (IndicF5 terms of use).</small>
+                            <label v-if="!selectedVoice" class="field">
+                                <span>Transcript of the reference <em class="req">required</em></span>
+                                <textarea v-model="form.speechRefText" class="input" rows="2" placeholder="The exact words spoken in the clip" />
+                            </label>
+                            <div class="field">
+                                <span>Speed <b class="value">{{ form.speechSpeed.toFixed(2) }}×</b></span>
+                                <input v-model.number="form.speechSpeed" class="range" type="range" min="0.5" max="2" step="0.05" />
+                            </div>
+                            <label v-if="state.speechModels.length > 1" class="field">
+                                <span>Speech model</span>
+                                <select v-model="form.speechModel" class="input">
+                                    <option value="">{{ state.speechModels[0].name }} (default)</option>
+                                    <option v-for="m in state.speechModels.slice(1)" :key="m.path" :value="m.path">{{ m.name }}</option>
+                                </select>
+                            </label>
+                        </template>
                         <div v-if="inputSupport.control" class="field">
                             <span>Control video <em class="req">required</em></span>
                             <VideoFramesInput :video="state.inputs.control" :frames="plan.renderFrames" :fps="plan.fps" :width="plan.width" :height="plan.height" @set="state.inputs.control = $event" />
                             <small class="faint">Frames are taken at {{ plan.fps }} fps for {{ plan.renderFrames }} frames; set Length and Shape first.</small>
+                        </div>
+                        <div v-if="inputSupport.upscale" class="field">
+                            <span>Video to upscale <em class="req">required</em></span>
+                            <VideoFramesInput :video="state.inputs.upscale" :frames="upscaleFrameLimit" :fps="plan.fps" :width="0" :height="0" native :max-side="UPSCALE_MAX_SIDE" @set="setUpscale" />
+                            <small class="faint">Reads up to {{ upscaleFrameLimit }} frames at {{ plan.fps }} fps (set FPS under More settings). Clips must be at least 256 pixels on each side; sides above {{ UPSCALE_MAX_SIDE }} are scaled down first.</small>
+                        </div>
+                        <div v-if="inputSupport.upscale" class="field">
+                            <span>Upscale <b v-if="state.inputs.upscale" class="value">{{ state.inputs.upscale.width }}×{{ state.inputs.upscale.height }} → {{ plan.width }}×{{ plan.height }} · {{ plan.frames }} frames</b></span>
+                            <div class="segmented" role="group" aria-label="Upscale factor">
+                                <button v-for="f in upscaleFactors" :key="f" type="button" :aria-pressed="form.upscale === f" @click="form.upscale = f">{{ f }}×</button>
+                            </div>
+                            <small class="faint">4× needs a clip of at least 128 pixels; it is the slowest.</small>
                         </div>
                         <div v-if="inputSupport.strength" class="field">
                             <span>Strength <b class="value">{{ form.strength.toFixed(2) }}</b></span>
@@ -386,7 +473,7 @@ function resetAdvanced() {
                     </div>
                 </section>
 
-                <div class="row2">
+                <div v-if="!upscaling && !speaking" class="row2">
                     <div class="field">
                         <span>Shape</span>
                         <div class="segmented" role="group" aria-label="Aspect ratio">
@@ -402,30 +489,64 @@ function resetAdvanced() {
                     </div>
                 </div>
 
-                <div v-if="plan.video" class="field">
+                <div v-if="plan.video && !upscaling && !speaking" class="field">
                     <span>Length <b class="value">{{ plan.seconds.toFixed(1) }} s · {{ plan.frames }} frames</b></span>
                     <input v-model.number="form.seconds" class="range" type="range" min="0.5" :max="maxSeconds" step="0.5" />
                 </div>
 
+                <details v-if="loraSupport.enabled && !speaking" class="advanced loras">
+                    <summary>
+                        LoRAs
+                        <span v-if="currentLoras.length" class="chip chip--accent">{{ currentLoras.length }}</span>
+                        <Icon name="chevron" :size="14" />
+                    </summary>
+                    <div class="advanced-body">
+                        <div v-for="(lora, index) in currentLoras" :key="lora.path" class="lora">
+                            <div class="lora-head">
+                                <span class="mono ellipsis" :title="lora.path">{{ loraName(lora.path) }}</span>
+                                <button class="btn-ghost icon-btn" type="button" :aria-label="`Remove ${loraName(lora.path)}`" title="Remove" @click="removeLora(index)"><Icon name="close" :size="14" /></button>
+                            </div>
+                            <p v-if="!loraInstalled(lora.path)" class="status-message status-message--error small">This file is not in the LoRA folder any more; it will be skipped.</p>
+                            <p v-else-if="loraFamilyWarning(lora.path)" class="warn small">{{ loraFamilyWarning(lora.path) }} It may do nothing or break the result.</p>
+                            <label class="field">
+                                <span>Strength <b class="value">{{ lora.strength.toFixed(2) }}</b></span>
+                                <input v-model.number="lora.strength" class="range" type="range" min="-1" max="2" step="0.05" :aria-label="`Strength of ${loraName(lora.path)}`" />
+                            </label>
+                            <div v-if="loraSupport.stages" class="field">
+                                <span>Applies to</span>
+                                <div class="segmented" role="group" aria-label="Which expert the LoRA changes">
+                                    <button v-for="stage in loraStages" :key="stage.id" type="button" :aria-pressed="lora.stage === stage.id" @click="lora.stage = stage.id">{{ stage.label }}</button>
+                                </div>
+                            </div>
+                        </div>
+                        <select v-if="loraChoices.length" class="input" aria-label="Add a LoRA" value="" @change="onLoraPick">
+                            <option value="">+ Add a LoRA…</option>
+                            <option v-for="l in loraChoices" :key="l.path" :value="l.path">{{ l.display_path || l.path }}</option>
+                        </select>
+                        <p v-else-if="!state.loras.length" class="faint small">No LoRA files yet. Put .safetensors files in the <span class="mono">loras</span> folder of your models folder, or add one from a link.</p>
+                        <button class="link" type="button" @click="addingLora = true"><Icon name="download" :size="14" />Add LoRA from a link…</button>
+                    </div>
+                </details>
+
                 <details class="advanced">
                     <summary>Advanced <Icon name="chevron" :size="14" /></summary>
                     <div class="advanced-body">
-                        <label class="field">
+                        <label v-if="!speaking" class="field">
                             <span>Avoid (negative prompt)</span>
                             <input v-model="form.negativePrompt" class="input" placeholder="blurry, low quality" />
                         </label>
                         <div class="row3">
                             <label class="field">
                                 <span>Steps</span>
-                                <input v-model.number="form.steps" class="input" type="number" min="1" max="100" :placeholder="String(currentRecipe?.defaults?.steps ?? '')" />
+                                <input v-model.number="form.steps" class="input" type="number" min="1" max="100" :placeholder="speaking ? '32' : String(currentRecipe?.defaults?.steps ?? '')" />
                             </label>
                             <label class="field">
                                 <span>CFG</span>
-                                <input v-model.number="form.cfg" class="input" type="number" min="0" max="30" step="0.5" :placeholder="String(currentRecipe?.defaults?.cfg_scale ?? '')" />
+                                <input v-model.number="form.cfg" class="input" type="number" min="0" max="30" step="0.5" :placeholder="speaking ? '2' : String(currentRecipe?.defaults?.cfg_scale ?? '')" />
                             </label>
                             <label class="field">
                                 <span>FPS</span>
-                                <input v-model.number="form.fps" class="input" type="number" min="1" max="60" :placeholder="String(currentRecipe?.defaults?.fps ?? 24)" :disabled="!plan.video" />
+                                <input v-model.number="form.fps" class="input" type="number" min="1" max="60" :placeholder="String(currentRecipe?.defaults?.fps ?? 24)" :disabled="!plan.video || speaking" />
                             </label>
                         </div>
                         <div class="field">
@@ -443,7 +564,12 @@ function resetAdvanced() {
                 </details>
 
                 <div class="go">
-                    <div class="summary">
+                    <div v-if="speaking" class="summary">
+                        <span>24 kHz speech</span>
+                        <span>{{ form.steps ?? 32 }} steps</span>
+                        <span class="accent">about 50 s on a 16-core CPU per 6 s of speech</span>
+                    </div>
+                    <div v-else class="summary">
                         <span>{{ plan.width }}×{{ plan.height }}</span>
                         <span v-if="plan.video">{{ plan.frames }} frames @ {{ plan.fps }} fps</span>
                         <span v-else>still image</span>
@@ -454,7 +580,7 @@ function resetAdvanced() {
                     <p v-if="missingInputs.length" class="status-message status-message--error">Add {{ missingInputs.join(" and ") }} (Inputs above).</p>
                     <p v-if="state.error" class="status-message status-message--error">{{ state.error }}</p>
                     <div class="go-row">
-                        <button class="btn btn-lg" type="button" :disabled="!form.prompt.trim() || submitting || missingFiles.length > 0 || missingInputs.length > 0" @click="generate">
+                        <button class="btn btn-lg" type="button" :disabled="(!form.prompt.trim() && !upscaling) || submitting || missingFiles.length > 0 || missingInputs.length > 0" @click="generate">
                             <span v-if="submitting" class="spin" aria-hidden="true" />
                             <Icon v-else name="sparkles" />
                             {{ submitting ? "Sending…" : activeJobs.length ? `Add to queue (${activeJobs.length} ahead)` : "Generate" }}
@@ -466,6 +592,7 @@ function resetAdvanced() {
                 </div>
             </template>
             <CommandDialog v-if="showCommand" @close="showCommand = false" />
+            <AddModelDialog v-if="addingLora" category="loras" @close="addingLora = false" @added="onLoraAdded" />
             <PresetEditor v-if="savingPreset" :base="savingPreset" mode="copy" @close="savingPreset = null" @saved="onPresetSaved" />
         </section>
 
@@ -805,6 +932,43 @@ function resetAdvanced() {
 
 .advanced[open] summary svg {
     transform: rotate(90deg);
+}
+
+.lora {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg-raised);
+}
+
+.lora-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.lora-head .ellipsis {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.lora .warn {
+    margin: 0;
+    color: var(--warn);
+}
+
+.loras .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    justify-self: start;
 }
 
 .advanced-body {

@@ -46,6 +46,7 @@ namespace sd::dgl {
                       PuLIDBindings,
                       AnimateDiff,
                       LatentUpscaler,
+                      SpeechModel,
                       Rng,
                       IntVector,
                       Model,
@@ -93,6 +94,8 @@ namespace sd::dgl {
     struct ObjectKind<models::DiffusionModel> : std::integral_constant<Kind, Kind::Denoiser> {};
     template <>
     struct ObjectKind<models::AnimateDiff> : std::integral_constant<Kind, Kind::AnimateDiff> {};
+    template <>
+    struct ObjectKind<models::SpeechModel> : std::integral_constant<Kind, Kind::SpeechModel> {};
     template <>
     struct ObjectKind<models::LatentUpscaler> : std::integral_constant<Kind, Kind::LatentUpscaler> {};
     template <>

@@ -92,10 +92,13 @@ API and command-line option may change frequently.***
     - [LTX-2.3/LTX-2.5](./docs/models/ltx2.md)
     - [HunyuanVideo 1.5](./docs/models/hunyuan_video.md)
     - [Kandinsky 6](./docs/models/kandinsky6.md)
+    - [Kandinsky 6 VSR](./docs/models/kandinsky6_vsr.md)
     - [LingBot-Video](./docs/models/lingbot_video.md)
   - Video Upscale Models
     - [RelayVSR](./docs/models/relay_vsr.md)
     - [SeedVR2](./docs/models/seedvr2.md)
+  - Speech Models
+    - [IndicF5](./docs/models/indicf5.md) (text to speech)
   - [PhotoMaker](./docs/models/photo_maker.md) support.
   - [IP-Adapter](./docs/models/ip_adapter.md) support (SD 1.5 and SDXL, including Plus)
   - Control Net support with SD 1.5

@@ -21,6 +21,7 @@
 #include "common/media_io.h"
 #include "common/resource_owners.hpp"
 #include "dgl.h"
+#include "common/speech.h"
 #include "media_input.h"
 
 namespace fs = std::filesystem;
@@ -59,6 +60,11 @@ struct SDCliParams {
     std::string imatrix_out;
     std::vector<std::string> imatrix_in;
 
+    std::string speech_ref_text;
+    std::string speech_vocab;
+    float speech_speed     = 1.f;
+    bool speech_raw_output = false;
+
     bool normal_exit = false;
 
     ArgOptions get_options() {
@@ -86,6 +92,16 @@ struct SDCliParams {
              0,
              &preview_path},
             {"",
+             "--ref-text",
+             "speech mode: transcript of the --ref-audio clip",
+             0,
+             &speech_ref_text},
+            {"",
+             "--speech-vocab",
+             "speech mode: IndicF5 vocab.txt (default: beside the model or in its checkpoints folder)",
+             0,
+             &speech_vocab},
+            {"",
              "--imat-out",
              "compute the imatrix for this run and save it to the provided path",
              0,
@@ -107,7 +123,18 @@ struct SDCliParams {
              &compression_quality},
         };
 
+        options.float_options = {
+            {"",
+             "--speech-speed",
+             "speech mode: speaking rate, >1 is faster (default: 1.0)",
+             &speech_speed},
+        };
+
         options.bool_options = {
+            {"",
+             "--speech-raw",
+             "speech mode: keep long silences and the model's loudness (skip the -20 dBFS normalization)",
+             true, &speech_raw_output},
             {"",
              "--convert-name",
              "convert tensor name (for convert mode)",
@@ -208,6 +235,8 @@ struct SDCliParams {
                 output_path = "output.gguf";
             }
         }
+        if (mode == SPEECH && output_path == "output.png")
+            output_path = "output.wav";
         return true;
     }
 
@@ -302,7 +331,7 @@ void parse_args(int argc, const char** argv, SDCliParams& cli_params, SDContextP
     }
 
     bool valid = cli_params.resolve_and_validate();
-    if (valid && cli_params.mode != METADATA && cli_params.mode != DGL) {
+    if (valid && cli_params.mode != METADATA && cli_params.mode != DGL && cli_params.mode != SPEECH) {
         valid = ctx_params.resolve_and_validate(cli_params.mode) &&
                 gen_params.resolve_and_validate(cli_params.mode,
                                                 ctx_params.lora_model_dir,
@@ -547,6 +576,27 @@ int main(int argc, const char* argv[]) {
 
     if (cli_params.mode == DGL) {
         return cli_params.dgl.run(ctx_params, gen_params.embed_image_metadata);
+    }
+
+    if (cli_params.mode == SPEECH) {
+        SpeechRequest request;
+        request.model_path  = ctx_params.model_path;
+        request.vocab_path  = cli_params.speech_vocab;
+        request.text        = gen_params.prompt;
+        request.ref_text    = cli_params.speech_ref_text;
+        request.output_path = cli_params.output_path;
+        request.steps       = gen_params.sample_params.sample_steps.value_or(32);
+        request.cfg         = gen_params.sample_params.guidance.txt_cfg.value_or(2.f);
+        request.speed       = cli_params.speech_speed;
+        request.seed        = gen_params.seed.value_or(0);
+        request.postprocess = !cli_params.speech_raw_output;
+        if (request.model_path.empty() || request.text.empty() || gen_params.ref_audio_paths.empty() || request.ref_text.empty()) {
+            LOG_ERROR("speech mode needs -m MODEL, -p TEXT, --ref-audio CLIP.wav and --ref-text TRANSCRIPT");
+            return 1;
+        }
+        request.ref_audio_path = gen_params.ref_audio_paths.front();
+        DGLModeParams program;
+        return program.run_source(ctx_params, speech_dgl_source(request));
     }
 
     if (cli_params.mode == METADATA) {

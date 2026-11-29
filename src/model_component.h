@@ -19,6 +19,7 @@ enum class ModelComponent {
     Detector,
     LatentUpsampler,
     AnimateDiff,
+    SpeechModel,
     Count,
 };
 
@@ -58,6 +59,8 @@ inline const char* model_component_name(ModelComponent component) {
             return "Latent upscaler";
         case ModelComponent::AnimateDiff:
             return "AnimateDiff";
+        case ModelComponent::SpeechModel:
+            return "speech model";
         case ModelComponent::Count:
             break;
     }

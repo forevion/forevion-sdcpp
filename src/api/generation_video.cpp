@@ -94,9 +94,40 @@ namespace sd::api {
         request.fields["high_model"] = high;
     }
 
+    // Kandinsky 6 VSR upscales the control frames; width and height choose the 2x, 2.25x or 4x route.
+    static void prepare_vsr_program(GenerationTemplate& request) {
+        const auto& settings = request.context.model.config.context;
+        const auto* frames   = bound_tensor(request.options, "control_frames");
+        if (!frames)
+            throw dgl::Error(SD_STATUS_INVALID_ARGUMENT, "Kandinsky 6 VSR upscales a video; pass it as control_frames");
+        if (!settings.latent_upscaler_path || !*settings.latent_upscaler_path)
+            throw dgl::Error(SD_STATUS_INVALID_ARGUMENT, "Kandinsky 6 VSR requires latent_upscaler_path");
+        for (const char* key : {"init_image", "end_image"})
+            if (bound_tensor(request.options, key))
+                throw dgl::Error(SD_STATUS_UNSUPPORTED, "Kandinsky 6 VSR takes only a video");
+        const double ratio = double(request.values.at("width").get<int64_t>()) / double(std::max<int64_t>(1, sd_tensor_dim(frames, 1)));
+        double scale       = 2.0;
+        for (double candidate : {2.25, 4.0})
+            if (std::abs(ratio - candidate) < std::abs(ratio - scale))
+                scale = candidate;
+        if (std::abs(ratio - scale) > 0.1 * scale)
+            throw dgl::Error(SD_STATUS_INVALID_ARGUMENT, "Kandinsky 6 VSR output width must be 2x, 2.25x or 4x the video width");
+        bind_tensor(request.program, "control_video", frames);
+        request.values["vsr_scale"]            = scale;
+        request.values["latent_upscaler_path"] = settings.latent_upscaler_path;
+        auto upscaler                          = loader_options(settings, SDBackendModule::DIFFUSION, request.definition);
+        upscaler["model_args"]                 = scale == 4.0 ? "scale=4" : "scale=2";
+        request.fields["upscaler_options"]     = arguments(upscaler);
+        request.fields["entry"]                = "video_vsr";
+    }
+
     void prepare_video_program(GenerationTemplate& request) {
         const auto version   = request.definition.version;
         const auto& settings = request.context.model.config.context;
+        if (sd_version_is_kandinsky6_vsr(version)) {
+            prepare_vsr_program(request);
+            return;
+        }
         const bool first     = keyframe(request, "init_image", "first_frame");
         const bool last      = keyframe(request, "end_image", "last_frame");
         const bool vace      = request.context.model.wan_vace;
@@ -105,8 +136,8 @@ namespace sd::api {
         const bool ltx       = sd_version_is_ltxav(version);
         const bool h3        = version == VERSION_MINIMAX_H3;
         const bool kandinsky = sd_version_is_kandinsky6(version);
-        if (kandinsky && (first || last))
-            throw dgl::Error(SD_STATUS_UNSUPPORTED, "Kandinsky 6 image-to-video is not supported yet");
+        if (kandinsky && last)
+            throw dgl::Error(SD_STATUS_UNSUPPORTED, "Kandinsky 6 supports a start image but not an end image");
         // Like Kandinsky6TI2VAPipeline, guided non-distilled runs fall back to the release's negative prompt.
         if (version == VERSION_KANDINSKY6_FLOW && request.image.sample_params.guidance.txt_cfg > 1.f &&
             request.values.value("negative_prompt", std::string()).empty())
@@ -119,7 +150,7 @@ namespace sd::api {
         if (s2v && last)
             throw dgl::Error(SD_STATUS_UNSUPPORTED, "Wan2.2 S2V does not support an end image");
         const bool image_condition = !vace && !s2v && request.context.model.wan_image_condition;
-        request.flags              = {{"first", first}, {"last", last}, {"conditioned", first || last}, {"vace", vace}, {"vace_reference", vace && first}, {"s2v_reference", s2v && first}, {"driving_audio", false}, {"image_condition", image_condition}, {"vision", image_condition && request.context.model.wan_vision_condition}, {"end_vision", request.context.model.wan_end_vision}, {"frozen", frozen}, {"hunyuan", sd_version_is_hunyuan_video(version) && (first || last)}, {"controls", false}, {"dual", false}, {"custom_sigmas", request.image.sample_params.custom_sigmas_count > 0}};
+        request.flags              = {{"first", first}, {"last", last}, {"conditioned", !kandinsky && (first || last)}, {"reference_tail", kandinsky && first}, {"vace", vace}, {"vace_reference", vace && first}, {"s2v_reference", s2v && first}, {"driving_audio", false}, {"image_condition", image_condition}, {"vision", image_condition && request.context.model.wan_vision_condition}, {"end_vision", request.context.model.wan_end_vision}, {"frozen", frozen}, {"hunyuan", sd_version_is_hunyuan_video(version) && (first || last)}, {"controls", false}, {"dual", false}, {"custom_sigmas", request.image.sample_params.custom_sigmas_count > 0}};
         request.fields["entry"]    = ltx || kandinsky ? "video_ltx" : h3 ? "video_h3"
                                                                          : "video_wan";
         if (image_condition || request.flags.at("hunyuan").get<bool>())
@@ -147,6 +178,18 @@ namespace sd::api {
                 throw dgl::Error(SD_STATUS_INVALID_ARGUMENT, "Wan image conditioning requires clip_vision_path");
             request.values["vision_path"]    = settings.clip_vision_path;
             request.fields["vision_options"] = arguments(loader_options(settings, SDBackendModule::TE, request.definition));
+        }
+        if (kandinsky) {
+            // TAEHV only approximates the VAE's latent space, so a configured HunyuanVideo VAE still
+            // encodes the start image when TAEHV decodes.
+            const bool tae_decodes       = request.fields.at("vae_loader") == "load_tae";
+            request.flags["encoder_vae"] = first && tae_decodes && !text(settings.vae_path).empty();
+            if (request.flags.at("encoder_vae").get<bool>()) {
+                request.values["encoder_vae_path"]    = settings.vae_path;
+                request.fields["encoder_vae_options"] = arguments(loader_options(settings, SDBackendModule::VAE, request.definition));
+            }
+            if (first)
+                predictor_option(request, ", ref_latents = [first_latent]");
         }
         if (ltx || h3 || kandinsky) {
             audiovisual(request);

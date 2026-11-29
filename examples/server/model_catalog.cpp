@@ -38,6 +38,7 @@ static const ModelSlot k_model_slots[] = {
     {"audio_vae", "Audio VAE", {"vae"}, &SDContextParams::audio_vae_path},
     {"audio_encoder", "Audio Encoder", {"text_encoders"}, &SDContextParams::audio_encoder_path},
     {"embeddings_connectors", "Embeddings Connectors", {"text_encoders"}, &SDContextParams::embeddings_connectors_path},
+    {"latent_upscaler", "Latent Upscaler", {"latent_upscale_models"}, &SDContextParams::latent_upscaler_path},
     {"tae", "TAE", {"vae", "vae_approx"}, &SDContextParams::taesd_path},
     {"taesd", "TAE", {"vae_approx", "vae"}, &SDContextParams::taesd_path},
     {"control_net", "ControlNet", {"controlnet"}, &SDContextParams::control_net_path},
@@ -370,6 +371,7 @@ static const std::map<std::string, bool> k_recipe_features = {
     {"init_image", false},
     {"end_image", false},
     {"control_frames", false},
+    {"video_upscale", false},
     {"ref_videos", false},
     {"ref_audios", false},
     {"ref_video_audios", false},
@@ -554,7 +556,7 @@ static json normalize_recipe(json recipe) {
 }
 
 std::set<std::string> model_categories() {
-    std::set<std::string> categories = {"loras"};
+    std::set<std::string> categories = {"loras", "speech_models"};
     for (const auto& slot : k_model_slots)
         categories.insert(slot.categories.begin(), slot.categories.end());
     return categories;
@@ -663,10 +665,7 @@ void refresh_model_catalog(ServerRuntime& runtime) {
             recipes[item.first] = std::move(item.second.front());
         }
 
-        std::set<std::string> categories;
-        for (const auto& slot : k_model_slots)
-            categories.insert(slot.categories.begin(), slot.categories.end());
-        for (const auto& category : categories) {
+        for (const auto& category : model_categories()) {
             try {
                 for (const auto& directory : model_category_directories(source, category)) {
                     if (!model_path_inside(root, fs::canonical(directory))) {
