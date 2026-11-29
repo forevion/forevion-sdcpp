@@ -440,6 +440,9 @@ SDVersion ModelLoader::get_sd_version() const {
     if (tensor_storage_map.count("ema_model._orig_mod.transformer.text_embed.text_embed.weight") &&
         tensor_storage_map.count("vocoder._orig_mod.head.out.weight"))
         return VERSION_INDICF5;
+    if (tensor_storage_map.count("embed_prompts.weight") && tensor_storage_map.count("decoder.lm_heads.weight") &&
+        tensor_storage_map.count("audio_encoder.decoder.conv1.weight"))
+        return VERSION_INDIC_PARLER;
     for (const std::string prefix : {"", "model.diffusion_model.", "diffusion_model.", "transformer.", "unet.", "diffusion.", "wan."}) {
         if ((tensor_storage_map.count(prefix + "positive_conditioning") || tensor_storage_map.count(prefix + "prompt_embeds")) &&
             (tensor_storage_map.count(prefix + "lq_proj_in.conv1.weight") || tensor_storage_map.count(prefix + "lq_proj.conv1.weight")))

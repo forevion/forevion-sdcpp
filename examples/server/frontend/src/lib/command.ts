@@ -1,4 +1,4 @@
-import { buildRequest, currentLoras, currentRecipe, currentTask, selectedVoice, inputSupport, loraEntries, loraInstalled, plan, recipeIsVideo, selectedFiles, state } from "./store";
+import { buildRequest, currentLoras, currentRecipe, currentTask, selectedVoice, describedSpeech, inputSupport, loraEntries, loraInstalled, plan, recipeIsVideo, selectedFiles, state } from "./store";
 
 // sd-cli flag for each model input (slot) of a config.
 const SLOT_FLAGS: Record<string, string> = {
@@ -55,18 +55,27 @@ function speechPreview(): CommandPreview {
     const root = state.downloads?.model_root || "models";
     const windows = isWindowsRoot(root);
     const model = form.speechModel || state.speechModels[0]?.path || modelPath(root, "speech_models/indicf5/model.safetensors", windows);
-    const args = [
-        ["--mode", "speech"],
-        ["--model", model],
-        ["--prompt", form.prompt.trim() || "text to speak"],
-        ["--ref-audio", selectedVoice.value ? `voices/${selectedVoice.value.file}` : state.inputs.audio?.name || "reference.wav"],
-        ["--ref-text", selectedVoice.value?.transcript || form.speechRefText.trim() || "transcript of the reference clip"],
-        ["--speech-speed", String(form.speechSpeed)],
-        ["--steps", String(form.steps ?? 32)],
-        ["--cfg-scale", String(form.cfg ?? 2)],
-        ["--seed", String(form.lockSeed ? form.seed : 0)],
-        ["--output", "output.wav"],
-    ];
+    const args = describedSpeech.value
+        ? [
+              ["--mode", "speech"],
+              ["--model", model],
+              ["--prompt", form.prompt.trim() || "text to speak"],
+              ["--voice-description", form.speechDescription.trim() || "a description of the voice"],
+              ["--seed", String(form.lockSeed ? form.seed : 0)],
+              ["--output", "output.wav"],
+          ]
+        : [
+              ["--mode", "speech"],
+              ["--model", model],
+              ["--prompt", form.prompt.trim() || "text to speak"],
+              ["--ref-audio", selectedVoice.value ? `voices/${selectedVoice.value.file}` : state.inputs.audio?.name || "reference.wav"],
+              ["--ref-text", selectedVoice.value?.transcript || form.speechRefText.trim() || "transcript of the reference clip"],
+              ["--speech-speed", String(form.speechSpeed)],
+              ["--steps", String(form.steps ?? 32)],
+              ["--cfg-scale", String(form.cfg ?? 2)],
+              ["--seed", String(form.lockSeed ? form.seed : 0)],
+              ["--output", "output.wav"],
+          ];
     const exe = windows ? ".\\sd-cli.exe" : "./sd-cli";
     const continuation = windows ? " `" : " \\";
     const cli = [exe, ...args.map(([flag, value]) => `${flag} ${quote(value, windows)}`)].join(`${continuation}\n    `);
@@ -76,8 +85,8 @@ function speechPreview(): CommandPreview {
     const curl = windows
         ? `curl.exe -X POST ${endpoint} -H "Content-Type: application/json" --data "@request.json"`
         : `curl -X POST ${endpoint} -H 'Content-Type: application/json' --data @request.json`;
-    const notes = ["The reference clip is named as you picked it; use its full path (WAV) on the command line."];
-    if (!request) notes.unshift("The form is not complete yet (text, reference clip or transcript is missing).");
+    const notes = describedSpeech.value ? [] : ["The reference clip is named as you picked it; use its full path (WAV) on the command line."];
+    if (!request) notes.unshift(describedSpeech.value ? "The form is not complete yet (text or voice description is missing)." : "The form is not complete yet (text, reference clip or transcript is missing).");
     return { windows, cli, notes, endpoint, requestJson: JSON.stringify(body, null, 2), curl };
 }
 

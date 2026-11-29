@@ -62,7 +62,9 @@ struct SDCliParams {
 
     std::string speech_ref_text;
     std::string speech_vocab;
-    float speech_speed     = 1.f;
+    std::string speech_description;
+    float speech_speed       = 1.f;
+    float speech_temperature = 1.f;
     bool speech_raw_output = false;
 
     bool normal_exit = false;
@@ -98,9 +100,14 @@ struct SDCliParams {
              &speech_ref_text},
             {"",
              "--speech-vocab",
-             "speech mode: IndicF5 vocab.txt (default: beside the model or in its checkpoints folder)",
+             "speech mode: IndicF5 vocab.txt or Indic Parler-TTS tokenizer.json (default: beside the model)",
              0,
              &speech_vocab},
+            {"",
+             "--voice-description",
+             "speech mode (Indic Parler-TTS): the voice in words, e.g. \"An elderly man speaks slowly in a deep voice.\"",
+             0,
+             &speech_description},
             {"",
              "--imat-out",
              "compute the imatrix for this run and save it to the provided path",
@@ -128,6 +135,10 @@ struct SDCliParams {
              "--speech-speed",
              "speech mode: speaking rate, >1 is faster (default: 1.0)",
              &speech_speed},
+            {"",
+             "--speech-temperature",
+             "speech mode (Indic Parler-TTS): sampling temperature (default: 1.0)",
+             &speech_temperature},
         };
 
         options.bool_options = {
@@ -590,11 +601,16 @@ int main(int argc, const char* argv[]) {
         request.speed       = cli_params.speech_speed;
         request.seed        = gen_params.seed.value_or(0);
         request.postprocess = !cli_params.speech_raw_output;
-        if (request.model_path.empty() || request.text.empty() || gen_params.ref_audio_paths.empty() || request.ref_text.empty()) {
-            LOG_ERROR("speech mode needs -m MODEL, -p TEXT, --ref-audio CLIP.wav and --ref-text TRANSCRIPT");
+        request.description = cli_params.speech_description;
+        request.temperature = cli_params.speech_temperature;
+        const bool described = !request.description.empty() && gen_params.ref_audio_paths.empty();
+        if (request.model_path.empty() || request.text.empty() ||
+            (!described && (gen_params.ref_audio_paths.empty() || request.ref_text.empty()))) {
+            LOG_ERROR("speech mode needs -m MODEL and -p TEXT, plus --voice-description TEXT (Indic Parler-TTS) or --ref-audio CLIP.wav and --ref-text TRANSCRIPT (IndicF5)");
             return 1;
         }
-        request.ref_audio_path = gen_params.ref_audio_paths.front();
+        if (!described)
+            request.ref_audio_path = gen_params.ref_audio_paths.front();
         DGLModeParams program;
         return program.run_source(ctx_params, speech_dgl_source(request));
     }

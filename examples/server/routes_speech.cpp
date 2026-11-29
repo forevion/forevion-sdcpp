@@ -1,5 +1,6 @@
 #include "routes.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -11,8 +12,9 @@
 
 namespace fs = std::filesystem;
 
-// IndicF5 checkpoints under <models>/speech_models/: a .safetensors file with vocab.txt beside it
-// (or in a checkpoints/ folder, as in the ai4bharat/IndicF5 repository).
+// Speech checkpoints under <models>/speech_models/: IndicF5 is a .safetensors file with vocab.txt
+// beside it (or in a checkpoints/ folder, as in the ai4bharat/IndicF5 repository); Indic Parler-TTS
+// is a .safetensors file with its tokenizer.json beside it.
 static json find_speech_models(const ServerRuntime& runtime) {
     json models = json::array();
     for (const auto& root : get_model_roots(*runtime.svr_params)) {
@@ -23,15 +25,23 @@ static json find_speech_models(const ServerRuntime& runtime) {
                 if (it.depth() > 3 || !it->is_regular_file() || it->path().extension() != ".safetensors")
                     continue;
                 const auto dir = it->path().parent_path();
-                if (!fs::exists(dir / "vocab.txt") && !fs::exists(dir / "checkpoints" / "vocab.txt"))
+                const char* family = nullptr;
+                if (fs::exists(dir / "vocab.txt") || fs::exists(dir / "checkpoints" / "vocab.txt"))
+                    family = "indicf5";
+                else if (fs::exists(dir / "tokenizer.json"))
+                    family = "parler";
+                if (!family)
                     continue;
                 std::error_code relative_error;
                 models.push_back({{"path", it->path().u8string()},
                                   {"name", fs::relative(it->path(), directory, relative_error).generic_u8string()},
+                                  {"family", family},
                                   {"root", root.label}});
             }
         }
     }
+    // The first model is the default; keep IndicF5 there so reference voices keep working.
+    std::stable_partition(models.begin(), models.end(), [](const json& m) { return m.at("family") == "indicf5"; });
     return models;
 }
 
@@ -145,11 +155,59 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
             request.speed       = body.value("speed", 1.f);
             request.seed        = body.value("seed", int64_t(0));
             request.postprocess = body.value("postprocess", true);
+            request.description = body.value("description", std::string());
+            request.temperature = body.value("temperature", 1.f);
         } catch (const std::exception&) {
-            return fail(400, "speech needs text and ref_text strings; steps, cfg, speed and seed are numbers");
+            return fail(400, "speech needs text, ref_text and description strings; steps, cfg, speed, temperature and seed are numbers");
         }
         if (request.seed < 0)
             request.seed = unix_timestamp_now_ms() % 2147483647;
+
+        const auto models    = find_speech_models(*runtime);
+        const auto requested = body.value("model", std::string());
+        std::string family;
+        for (const auto& model : models)
+            if (requested.empty() || model.at("path") == requested || model.at("name") == requested) {
+                request.model_path = model.at("path").get<std::string>();
+                family             = model.at("family").get<std::string>();
+                break;
+            }
+        if (request.model_path.empty())
+            return fail(400, models.empty() ? "no speech model installed: put IndicF5 (model.safetensors, vocab.txt) or Indic Parler-TTS (model.safetensors, tokenizer.json) in models/speech_models/<folder>/"
+                                            : "unknown speech model '" + requested + "'");
+
+        if (family == "parler") {
+            if (request.text.empty() || request.description.empty())
+                return fail(400, "Indic Parler-TTS needs text and a voice description");
+            if (!(request.temperature > 0.f && request.temperature <= 5.f))
+                return fail(400, "temperature must be in (0, 5]");
+            auto job      = std::make_shared<AsyncGenerationJob>();
+            job->kind     = AsyncJobKind::Speech;
+            auto& manager = *runtime->async_job_manager;
+            std::lock_guard<std::mutex> lock(manager.mutex);
+            job->id         = make_async_job_id(manager);
+            job->dgl_source = speech_dgl_source(request);
+            job->summary    = {{"kind", "speech"},
+                               {"prompt", request.text},
+                               {"description", request.description},
+                               {"seed", request.seed},
+                               {"temperature", request.temperature},
+                               {"recipe", "Indic Parler-TTS"},
+                               {"models", {{"speech_model", request.model_path}}}};
+            purge_expired_jobs(manager);
+            if (count_pending_jobs(manager) >= manager.max_pending_jobs)
+                return fail(429, "Job queue is full");
+            manager.jobs.emplace(job->id, job);
+            manager.queue.push_back(job->id);
+            auto response        = make_async_job_json(manager, *job);
+            response["poll_url"] = "/sdcpp/v1/jobs/" + job->id;
+            res.status           = 202;
+            res.set_content(response.dump(), "application/json");
+            manager.cv.notify_one();
+            return;
+        }
+        request.description.clear();
+
         const auto voice_id = body.value("voice", std::string());
         json voice;
         if (!voice_id.empty()) {
@@ -165,17 +223,6 @@ void register_speech_endpoints(httplib::Server& svr, ServerRuntime& rt) {
             return fail(400, "text and ref_text (or a voice) must not be empty");
         if (request.steps < 1 || request.steps > 256 || !(request.speed >= 0.25f && request.speed <= 4.f) || !(request.cfg >= 0.f && request.cfg <= 20.f))
             return fail(400, "steps must be 1-256, speed 0.25-4 and cfg 0-20");
-
-        const auto models    = find_speech_models(*runtime);
-        const auto requested = body.value("model", std::string());
-        for (const auto& model : models)
-            if (requested.empty() || model.at("path") == requested || model.at("name") == requested) {
-                request.model_path = model.at("path").get<std::string>();
-                break;
-            }
-        if (request.model_path.empty())
-            return fail(400, models.empty() ? "no speech model installed: put the IndicF5 model.safetensors and vocab.txt in models/speech_models/<folder>/"
-                                            : "unknown speech model '" + requested + "'");
 
         const std::string upload = voice.is_null() ? body.value("ref_audio", std::string()) : std::string();
         std::string audio        = upload;

@@ -99,6 +99,7 @@ API and command-line option may change frequently.***
     - [SeedVR2](./docs/models/seedvr2.md)
   - Speech Models
     - [IndicF5](./docs/models/indicf5.md) (text to speech)
+    - [Indic Parler-TTS](./docs/models/indic_parler_tts.md) (text to speech from a voice description)
   - [PhotoMaker](./docs/models/photo_maker.md) support.
   - [IP-Adapter](./docs/models/ip_adapter.md) support (SD 1.5 and SDXL, including Plus)
   - Control Net support with SD 1.5

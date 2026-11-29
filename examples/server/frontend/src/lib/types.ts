@@ -96,6 +96,9 @@ export interface JobSummary {
     ref_text?: string;
     voice?: string;
     speed?: number;
+    // Indic Parler-TTS: the voice description and sampling temperature.
+    description?: string;
+    temperature?: number;
     cfg?: number;
     // Where the job ran, for example "GPU · NVIDIA L4" or "CPU".
     device?: string;
@@ -135,11 +138,13 @@ export interface SpeechVoice {
     source?: string;
 }
 
-// An IndicF5 checkpoint found under <models>/speech_models/.
+// A speech checkpoint found under <models>/speech_models/: IndicF5 clones a reference clip,
+// Indic Parler-TTS speaks in a voice described in words.
 export interface SpeechModel {
     path: string;
     name: string;
     root: string;
+    family: "indicf5" | "parler";
 }
 
 export interface OutputEntry extends JobSummary {
